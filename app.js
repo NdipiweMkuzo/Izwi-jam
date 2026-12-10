@@ -79,7 +79,7 @@ async function loadAudioFile(file) {
     backingBuffer = null;
     $('exportBtn').disabled = true;
     $('playBtn').disabled = false;
-    $('fileInfo').hidden = false;
+    $('fileInfo').hidden = false;\n    $('analyseBtn').disabled = false;\n    $('enhanceBtn').disabled = false;\n    $('analyseBtn').disabled = false;\n    $('enhanceBtn').disabled = false;
     $('fileInfo').textContent = file.name + ' · ' + durationText(decoded.duration);
     setStatus('Your vocals are ready. Choose instruments, preview their sounds, then create your backing track.');
   } catch (error) {
@@ -304,7 +304,90 @@ $('recordBtn').addEventListener('click', async () => {
   }
 });
 
-function addDrumHit(ctx, when, type) {
+
+function analyseTempo(buffer) {
+  const data = buffer.getChannelData(0);
+  const sampleRate = buffer.sampleRate;
+  const hop = Math.max(1, Math.floor(sampleRate * 0.01));
+  const envelope = [];
+  for (let start = 0; start < data.length; start += hop) {
+    let sum = 0;
+    const end = Math.min(data.length, start + hop);
+    for (let i = start; i < end; i++) sum += data[i] * data[i];
+    envelope.push(Math.sqrt(sum / Math.max(1, end - start)));
+  }
+  const smooth = envelope.map((v, i) => Math.max(0, v - (envelope[i - 1] || 0)));
+  const mean = smooth.reduce((s, v) => s + v, 0) / Math.max(1, smooth.length);
+  const centered = smooth.map(v => v - mean);
+  let best = { bpm: 90, score: -Infinity }, second = -Infinity;
+  for (let bpm = 60; bpm <= 180; bpm++) {
+    const lag = Math.round(6000 / bpm);
+    let score = 0;
+    for (let i = lag; i < centered.length; i++) score += centered[i] * centered[i - lag];
+    score /= Math.max(1, centered.length - lag);
+    if (score > best.score) { second = best.score; best = { bpm, score }; }
+    else if (score > second) second = score;
+  }
+  const confidence = best.score > 0 ? Math.max(0, Math.min(1, (best.score - Math.max(0, second)) / best.score)) : 0;
+  return { bpm: best.bpm, confidence };
+}
+
+$('analyseBtn').addEventListener('click', () => {
+  if (!vocalBuffer) return;
+  const result = analyseTempo(vocalBuffer);
+  $('bpm').value = result.bpm;
+  $('bpmOut').value = result.bpm;
+  const quality = result.confidence > 0.25 ? 'stronger' : result.confidence > 0.08 ? 'tentative' : 'low';
+  $('analysisStatus').textContent = 'Estimated tempo: ' + result.bpm + ' BPM (' + quality + ' confidence). Vocal phrasing can differ from the beat, so adjust the slider if the groove feels off.';
+});
+
+$('enhanceBtn').addEventListener('click', async () => {
+  if (!vocalBuffer) return;
+  try {
+    $('enhanceBtn').disabled = true;
+    $('analysisStatus').textContent = 'Cleaning vocals locally: reducing low rumble and smoothing loud peaks…';
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const offline = new Offline(1, vocalBuffer.length, vocalBuffer.sampleRate);
+    const source = offline.createBufferSource();
+    const highpass = offline.createBiquadFilter();
+    const compressor = offline.createDynamicsCompressor();
+    const makeup = offline.createGain();
+    source.buffer = vocalBuffer;
+    highpass.type = 'highpass';
+    highpass.frequency.value = 75;
+    highpass.Q.value = 0.707;
+    compressor.threshold.value = -22;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 2.8;
+    compressor.attack.value = 0.008;
+    compressor.release.value = 0.18;
+    makeup.gain.value = 1.18;
+    source.connect(highpass).connect(compressor).connect(makeup).connect(offline.destination);
+    source.start();
+    const cleaned = await offline.startRendering();
+    const channel = cleaned.getChannelData(0);
+    let peak = 0;
+    for (let i = 0; i < channel.length; i++) peak = Math.max(peak, Math.abs(channel[i]));
+    const scale = peak > 0.94 ? 0.94 / peak : 1;
+    if (scale !== 1) for (let i = 0; i < channel.length; i++) channel[i] *= scale;
+    vocalBuffer = cleaned;
+    const wav = pcmToWavBlob([new Float32Array(channel)], cleaned.sampleRate, cleaned.length);
+    if (vocalUrl) URL.revokeObjectURL(vocalUrl);
+    vocalUrl = URL.createObjectURL(wav);
+    $('vocalAudio').src = vocalUrl;
+    $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
+    backingBuffer = null;
+    $('exportBtn').disabled = true;
+    $('analysisStatus').textContent = 'Vocal cleanup applied. This is basic local filtering and compression, not AI restoration or studio mastering. Create your backing track again before exporting.';
+    setStatus('Your vocals have been cleaned up on this device.');
+  } catch (error) {
+    console.error(error);
+    $('analysisStatus').textContent = 'Vocal cleanup could not be completed on this browser.';
+  } finally {
+    $('enhanceBtn').disabled = false;
+  }
+});
+\nfunction addDrumHit(ctx, when, type) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   if (type === 'kick') {
