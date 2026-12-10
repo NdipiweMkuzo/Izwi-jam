@@ -25,7 +25,7 @@ The studio includes a client adapter for the ACE-Step REST API:
 - Poll: `POST /query_result`
 - Download: the returned `/v1/audio` resource
 
-The vocal-completion task requires an ACE-Step Base/SFT model; Turbo does not support this task. The adapter checks the loaded models before enabling the generation button.
+Track-aware Complete, Lego and Extract tasks require the ACE-Step Base model (`acestep-v15-base`); Turbo and SFT do not support them. The adapter checks loaded models before enabling generation. The adapter passes `complete_track_classes` for Complete and `track_name` for Lego/Extract.
 
 **No ACE-Step server is bundled or hosted by this static website.** A remote GPU server must be configured by entering its HTTPS URL in the studio. It must allow browser CORS requests and accept the documented REST API. If authentication is enabled, a key can be entered for the current browser session; it is not saved in the project. The vocal recording is uploaded to that server for processing. Do not connect to a server you do not trust.
 
