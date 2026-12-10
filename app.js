@@ -724,7 +724,7 @@ async function renderAiBacking(ctx,durationSeconds,config,onProgress) {
     // The multitrack_chords checkpoint is chord-conditioned, not key-conditioned.
     // Passing `key` makes Magenta reject the request with "Unexpected key provided".
     // Transposition is already applied in chordSymbol() above.
-    const samples=await model.sample(1,0.85,{chordProgression:[chordName]},24,bpm);
+    const samples=await model.sample(1,0.85,{chordProgression:[chordName]});
     if(!samples||!samples[0]||!Array.isArray(samples[0].notes)) throw new Error('The AI model returned an empty musical arrangement.');
     aiBars.push(samples[0]);
   }
