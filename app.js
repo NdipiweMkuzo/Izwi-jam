@@ -166,49 +166,133 @@ document.querySelectorAll('.instrument input').forEach(input => {
   });
 });
 
-$('recordBtn').addEventListener('click', async () => {
-  if (recorder && recorder.state === 'recording') {
-    recorder.stop();
-    $('recordBtn').textContent = '● Record vocals';
-    $('recordStatus').textContent = 'Saving your recording…';
+let recordingSource = null;
+let recordingProcessor = null;
+let recordingMute = null;
+let recordingChunks = [];
+let recordingSampleRate = 44100;
+let recordingFrameCount = 0;
+let isRecording = false;
+
+function pcmToWavBlob(chunks, sampleRate, totalFrames) {
+  const dataBytes = totalFrames * 2;
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+  const write = (offset, value) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  write(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  write(8, 'WAVE');
+  write(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  let offset = 44;
+  for (const chunk of chunks) {
+    for (let i = 0; i < chunk.length && offset < 44 + dataBytes; i++) {
+      const sample = Math.max(-1, Math.min(1, chunk[i]));
+      view.setInt16(offset, sample < 0 ? sample * 32768 : sample * 32767, true);
+      offset += 2;
+    }
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+async function finishPcmRecording() {
+  isRecording = false;
+  if (recordingProcessor) {
+    recordingProcessor.onaudioprocess = null;
+    try { recordingProcessor.disconnect(); } catch (_) {}
+    recordingProcessor = null;
+  }
+  if (recordingSource) {
+    try { recordingSource.disconnect(); } catch (_) {}
+    recordingSource = null;
+  }
+  if (recordingMute) {
+    try { recordingMute.disconnect(); } catch (_) {}
+    recordingMute = null;
+  }
+  if (micStream) {
+    micStream.getTracks().forEach(track => track.stop());
+    micStream = null;
+  }
+
+  if (!recordingFrameCount || !recordingChunks.length) {
+    $('recordStatus').textContent = 'No audio was captured. Check microphone permission and try again.';
+    setStatus('No microphone audio was captured. Please allow microphone access and try again.');
     return;
   }
+
+  $('recordStatus').textContent = 'Preparing your vocal recording…';
+  const wav = pcmToWavBlob(recordingChunks, recordingSampleRate, recordingFrameCount);
+  recordingChunks = [];
+  const recording = new File([wav], 'izwi-jam-vocals.wav', { type: 'audio/wav' });
+  await loadAudioFile(recording);
+  if (vocalBuffer) {
+    $('recordStatus').textContent = 'Your recording is captured and ready to play.';
+    setStatus('Your vocals have been captured. Press Play mix to listen, or choose instruments to build your backing track.');
+  } else {
+    $('recordStatus').textContent = 'The recording was captured but could not be loaded. Please try again.';
+  }
+}
+
+$('recordBtn').addEventListener('click', async () => {
+  if (isRecording) {
+    $('recordBtn').disabled = true;
+    $('recordBtn').textContent = 'Saving…';
+    await finishPcmRecording();
+    $('recordBtn').disabled = false;
+    $('recordBtn').textContent = '● Record vocals';
+    return;
+  }
+
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-      throw new Error('Recording is not supported in this browser.');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Microphone recording is unavailable. Open the secure HTTPS address in Chrome.');
     }
-    await unlockAudio();
+    const ctx = await unlockAudio();
     micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     });
-    chunks = [];
-    const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
-    recorder = new MediaRecorder(micStream, mimeType ? { mimeType } : {});
-    recorder.ondataavailable = event => {
-      if (event.data && event.data.size) chunks.push(event.data);
+    recordingChunks = [];
+    recordingFrameCount = 0;
+    recordingSampleRate = ctx.sampleRate;
+    recordingSource = ctx.createMediaStreamSource(micStream);
+    recordingProcessor = ctx.createScriptProcessor(4096, 1, 1);
+    recordingMute = ctx.createGain();
+    recordingMute.gain.value = 0;
+    recordingProcessor.onaudioprocess = event => {
+      if (!isRecording) return;
+      const input = event.inputBuffer.getChannelData(0);
+      const copy = new Float32Array(input.length);
+      copy.set(input);
+      recordingChunks.push(copy);
+      recordingFrameCount += copy.length;
     };
-    recorder.onerror = event => {
-      console.error(event.error);
-      $('recordStatus').textContent = 'Recording error. Please try again.';
-    };
-    recorder.onstop = async () => {
-      const mime = recorder.mimeType || 'audio/webm';
-      const extension = mime.includes('mp4') ? 'm4a' : 'webm';
-      const recording = new File(chunks, 'izwi-jam-recording.' + extension, { type: mime });
-      if (micStream) micStream.getTracks().forEach(track => track.stop());
-      micStream = null;
-      $('recordStatus').textContent = 'Recording saved. Loading your vocals…';
-      await loadAudioFile(recording);
-      $('recordStatus').textContent = vocalBuffer ? 'Recording ready to use.' : 'Recording saved, but could not be decoded. Try again or upload a WAV file.';
-    };
-    recorder.start(250);
+    recordingSource.connect(recordingProcessor);
+    recordingProcessor.connect(recordingMute);
+    recordingMute.connect(ctx.destination);
+    isRecording = true;
     $('recordBtn').textContent = '■ Stop recording';
-    $('recordStatus').textContent = 'Recording… sing your song!';
+    $('recordStatus').textContent = 'Recording… sing your song! Press Stop when you are finished.';
+    setStatus('Recording your voice directly on this device. Press Stop to capture it.');
   } catch (error) {
     console.error(error);
     if (micStream) micStream.getTracks().forEach(track => track.stop());
     micStream = null;
-    $('recordStatus').textContent = 'Microphone unavailable. Allow microphone access and open the secure HTTPS site.';
+    isRecording = false;
+    $('recordBtn').textContent = '● Record vocals';
+    $('recordStatus').textContent = 'Microphone unavailable. Allow microphone access and open the secure HTTPS site in Chrome.';
+    setStatus(error.message || 'Microphone unavailable. Check browser permission and try again.');
   }
 });
 
