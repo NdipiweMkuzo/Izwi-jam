@@ -1135,13 +1135,20 @@ $('aceApiKey').addEventListener('input',()=>{$('aceGenerateBtn').disabled=true;$
 async function generateWithAceStep(){
   if(!vocalBuffer)throw new Error('Record or upload your vocal first.');
   if(!aceBase())throw new Error('Connect an ACE-Step server first.');
+  const task=$('aceTaskType').value;
   const layers=[...$('aceLayers').selectedOptions].map(option=>option.value);
-  if(!layers.length)throw new Error('Select at least one accompaniment layer.');
-  const prompt=$('acePrompt').value.trim()||'Create a musical accompaniment around the uploaded lead vocal. Keep the original vocal and do not add a new lead singer.';
-  const instruction='Complete the input vocal recording with '+layers.join(', ')+'. Generate instrumental accompaniment only; preserve and support the original lead vocal. '+prompt;
+  const target=$('aceTrackName').value;
+  if(task==='complete'&&!layers.length)throw new Error('Select at least one accompaniment layer.');
+  const prompt=$('acePrompt').value.trim()||'Create a musical accompaniment around the uploaded lead vocal. Keep the original lead vocal and do not add a new lead singer.';
+  let instruction=prompt;
+  if(task==='complete')instruction='Complete the input vocal track with '+layers.join(', ')+'. Generate instrumental accompaniment only; preserve and support the original lead vocal. '+prompt;
+  if(task==='lego')instruction='Generate the '+target+' track based on the uploaded audio context: '+prompt;
+  if(task==='extract')instruction='Extract and isolate the '+target+' track from the uploaded audio.';
+  if(task==='repaint')instruction='Regenerate the selected section of the uploaded audio while preserving the rest of the song: '+prompt;
+  if(task==='cover')instruction='Restyle the uploaded recording while preserving its musical structure: '+prompt;
   const form=new FormData();
-  form.append('task_type','complete');
-  form.append('src_audio',wavBlob(vocalBuffer),'izwi-jam-vocal.wav');
+  form.append('task_type',task);
+  form.append('src_audio',wavBlob(vocalBuffer),'izwi-jam-source.wav');
   form.append('instruction',instruction);
   form.append('caption',prompt);
   form.append('audio_format','wav');
@@ -1149,6 +1156,14 @@ async function generateWithAceStep(){
   form.append('key_scale',$('key').value+' Major');
   form.append('thinking','false');
   form.append('inference_steps','8');
+  if(task==='repaint'){
+    const repaintStart=Math.max(0,Number($('aceRepaintStart').value)||0);
+    const repaintEnd=Number($('aceRepaintEnd').value);
+    if(repaintEnd!==-1&&repaintEnd<=repaintStart)throw new Error('Section end must be after section start, or use -1 for the end of the song.');
+    form.append('repainting_start',String(repaintStart));
+    form.append('repainting_end',String(repaintEnd));
+  }
+  if(task==='cover')form.append('audio_cover_strength','0.85');
   setStatus('Uploading your vocal securely to the connected AI server…');
   const submitted=await aceRequest('/release_task',{method:'POST',body:form});
   const payload=await submitted.json();
