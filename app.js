@@ -597,19 +597,22 @@ function normalizeBackingBuffer(buffer,targetPeak=0.88) {
 async function previewSelectedStyle() {
   const button=$('previewStyleBtn');
   try {
-    button.disabled=true;button.textContent='Loading instruments…';
+    button.disabled=true;button.textContent='AI is composing preview…';
+    const live=await unlockAudio();
     const bpm=Number($('bpm').value),duration=8*60/bpm;
     const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
     if(!Offline) throw new Error('Offline audio is not supported in this browser.');
-    const ctx=new Offline(2,Math.ceil((duration+.3)*44100),44100);
-    await renderSampledBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected:['piano','guitar','bass','drums']});
+    const selected=[...document.querySelectorAll('.instrument input:checked')].map(input=>input.value).filter(id=>GM_INSTRUMENTS[id]);
+    const instruments=selected.length?selected:['piano','guitar','bass','drums'];
+    const ctx=new Offline(2,Math.ceil((duration+.5)*44100),44100);
+    await renderAiBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected:instruments},message=>setStatus(message));
     const demo=normalizeBackingBuffer(await ctx.startRendering());
-    const live=await unlockAudio(),source=live.createBufferSource();
-    source.buffer=demo;source.connect(live.destination);source.start();
-    setStatus('Playing a sampled '+$('genre').selectedOptions[0].text+' arrangement preview.');
+    const source=live.createBufferSource(),gain=live.createGain();
+    source.buffer=demo;gain.gain.value=.85;source.connect(gain).connect(live.destination);source.start();
+    setStatus('Playing your AI-generated '+$('genre').selectedOptions[0].text+' preview.');
   } catch(error) {
-    console.error(error);setStatus('Style preview failed: '+(error.message||'audio is unavailable.'));
-  } finally {button.disabled=false;button.textContent='▶ Preview selected style';}
+    console.error(error);setStatus('AI style preview failed: '+(error.message||'Check your connection and try again.'));
+  } finally {button.disabled=false;button.textContent='▶ Preview AI style';}
 }
 $('previewStyleBtn').addEventListener('click',previewSelectedStyle);
 $('genre').addEventListener('change',()=>{setStatus('Selected '+$('genre').selectedOptions[0].text+'. Tap Preview selected style to hear its groove.');});
@@ -676,44 +679,85 @@ async function loadAIMusicModel(onProgress) {
 }
 const CHORD_NAMES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
 function chordSymbol(chord,keyOffset){return CHORD_NAMES[(keyOffset+chord.root)%12]+(chord.quality==='min'?'m':'');}
+function chooseGeneratedInstrument(program,isDrum,selected) {
+  let preferred='piano';
+  if(isDrum) preferred='drums';
+  else if(program>=24&&program<=31) preferred='guitar';
+  else if(program>=32&&program<=39) preferred='bass';
+  else if(program>=40&&program<=55) preferred='strings';
+  else if(program>=56&&program<=63) preferred='trumpet';
+  else if(program>=64&&program<=79) preferred='saxophone';
+  else if(program>=8&&program<=15) preferred='marimba';
+  else if(program>=16&&program<=23) preferred='organ';
+  if(selected.includes(preferred)) return preferred;
+  const familyFallback={
+    drums:['drums','percussion','bass','piano'],
+    guitar:['guitar','piano','strings','organ'],
+    bass:['bass','guitar','piano'],
+    strings:['strings','organ','piano','guitar'],
+    trumpet:['trumpet','saxophone','strings','piano'],
+    saxophone:['saxophone','trumpet','guitar','piano'],
+    marimba:['marimba','piano','guitar'],
+    organ:['organ','piano','strings'],
+    piano:['piano','guitar','organ','strings']
+  };
+  return (familyFallback[preferred]||[]).find(id=>selected.includes(id))||selected[0];
+}
+
 async function renderAiBacking(ctx,durationSeconds,config,onProgress) {
   const model=await loadAIMusicModel(onProgress);
-  const beat=60/config.bpm,barLength=beat*4,bars=Math.ceil(durationSeconds/barLength);
+  const bpm=config.bpm,secondsPerBeat=60/bpm,barLength=secondsPerBeat*4;
+  const bars=Math.ceil(durationSeconds/barLength);
   const progression=progressions[config.progression]||progressions[0];
+  const selected=[...new Set(config.selected.filter(id=>GM_INSTRUMENTS[id]))];
+  if(!selected.length) throw new Error('Choose at least one instrument.');
   const players={};
-  await Promise.all(config.selected.map(async id=>{if(GM_INSTRUMENTS[id])players[id]=await getSampledInstrument(ctx,GM_INSTRUMENTS[id]);}));
-  const usable=config.selected.filter(id=>players[id]);
-  if(!usable.length)throw new Error('Select at least one sampled instrument.');
+  await Promise.all(selected.map(async id=>{
+    onProgress('Loading sampled '+id+' instrument…');
+    players[id]=await getSampledInstrument(ctx,GM_INSTRUMENTS[id]);
+  }));
   const keyOffset=noteMap[config.key]??0;
   const aiBars=[];
   for(let i=0;i<progression.length;i++){
-    onProgress('AI composing musical ideas… '+(i+1)+' of '+progression.length);
+    onProgress('AI composing bar '+(i+1)+' of '+progression.length+'…');
     const chordName=chordSymbol(progression[i],keyOffset);
-    const samples=await model.sample(1,0.85,{chordProgression:[chordName],key:keyOffset},24,config.bpm);
+    const samples=await model.sample(1,0.85,{chordProgression:[chordName],key:keyOffset},24,bpm);
+    if(!samples||!samples[0]||!Array.isArray(samples[0].notes)) throw new Error('The AI model returned an empty musical arrangement.');
     aiBars.push(samples[0]);
   }
+  let scheduledNotes=0;
   for(let bar=0;bar<bars;bar++){
     const sequence=aiBars[bar%aiBars.length];
+    const stepsPerQuarter=sequence.quantizationInfo?.stepsPerQuarter||24;
+    const secondsPerStep=secondsPerBeat*4/stepsPerQuarter;
     const tracks=new Map();
-    (sequence.notes||[]).forEach(note=>{
-      const track=note.instrument||0;
-      if(!tracks.has(track))tracks.set(track,[]);
-      tracks.get(track).push(note);
+    sequence.notes.forEach(note=>{
+      const trackIndex=Number.isInteger(note.instrument)?note.instrument:0;
+      if(!tracks.has(trackIndex)) tracks.set(trackIndex,[]);
+      tracks.get(trackIndex).push(note);
     });
-    const trackIds=[...tracks.keys()];
     for(const [trackIndex,notes] of tracks.entries()){
-      const first=notes[0]||{};
-      let preferred=first.isDrum?'drums':(first.program>=24&&first.program<=31?'guitar':first.program>=32&&first.program<=39?'bass':first.program>=40&&first.program<=51?'strings':first.program>=56&&first.program<=63?'trumpet':first.program>=64&&first.program<=71?'saxophone':'piano');
-      if(!players[preferred])preferred=usable[trackIds.indexOf(trackIndex)%usable.length];
-      const player=players[preferred];
-      notes.forEach(note=>{
-        const start=bar*barLength+(Number(note.startTime)||0);
-        const length=Math.max(0.08,(Number(note.endTime)||0)-(Number(note.startTime)||0));
-        const velocity=Math.max(0.2,Math.min(0.95,(Number(note.velocity)||88)/127));
-        scheduleSample(player,note.pitch,start,length,velocity*0.78);
-      });
+      const meta=(sequence.instruments||[])[trackIndex]||{};
+      const program=Number.isFinite(meta.program)?meta.program:(Number(notes[0]?.program)||0);
+      const isDrum=Boolean(meta.isDrum||notes[0]?.isDrum);
+      const instrumentId=chooseGeneratedInstrument(program,isDrum,selected);
+      const player=players[instrumentId];
+      if(!player) continue;
+      for(const note of notes){
+        const startStep=Number.isFinite(note.quantizedStartStep)?note.quantizedStartStep:0;
+        const endStep=Number.isFinite(note.quantizedEndStep)?note.quantizedEndStep:startStep+1;
+        const start=bar*barLength+startStep*secondsPerStep;
+        const length=Math.max(0.055,(endStep-startStep)*secondsPerStep);
+        const velocity=Math.max(0.18,Math.min(0.95,(Number(note.velocity)||88)/127));
+        const pitch=Math.max(28,Math.min(92,Number(note.pitch)||60));
+        scheduleSample(player,pitch,start,length,velocity*0.82);
+        scheduledNotes++;
+      }
     }
   }
+  if(!scheduledNotes) throw new Error('The AI model generated no playable notes. Please try another chord progression.');
+  onProgress('Arranged '+scheduledNotes+' AI-generated notes across '+bars+' bars.');
+  return {scheduledNotes,bars};
 }
 $('generateBtn').addEventListener('click', async () => {
   if(!vocalBuffer){setStatus('Record or upload your vocals first.');return;}
