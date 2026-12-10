@@ -42,6 +42,16 @@
         <label class="instrument"><input type="checkbox" value="marimba"><span>🪇</span><b>Marimba</b></label>
       </div>
       <div class="settings-grid">
+        <label class="wide">Music style<select id="genre">
+          <option value="afropop">Afro-pop / contemporary African pop</option>
+          <option value="soul">Soul &amp; R&amp;B</option>
+          <option value="amapiano">Amapiano</option>
+          <option value="hiphop">Hip-hop</option>
+          <option value="gospel">Gospel</option>
+          <option value="acoustic">Acoustic / singer-songwriter</option>
+        </select></label>
+      </div>
+      <div class="settings-grid">
         <label>Tempo <strong><output id="bpmOut">90</output> BPM</strong><input id="bpm" type="range" min="50" max="180" value="90"></label>
         <label>Key<select id="key"><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option><option>A</option><option>B</option></select></label>
         <label class="wide">Chord progression<select id="progression"><option value="0">C – G – Am – F (bright)</option><option value="1">C – Am – F – G (pop)</option><option value="2">Am – F – C – G (emotional)</option><option value="3">G – D – Em – C (warm)</option></select></label>
