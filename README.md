@@ -1,24 +1,24 @@
-# IZWI JAM — Your voice. Your sound.
+# IZWI JAM — Your voice. Your music.
 
-A free, mobile-first browser music studio prototype for singers and songwriters.
+A free, mobile-first browser music studio for singers and songwriters.
 
-## Current prototype features
-- Upload a vocal audio file supported by the browser.
-- Record vocals using the device microphone (HTTPS and permission required).
-- Choose piano, guitar, bass, drums and marimba starter sounds.
-- Select tempo, musical key and a chord progression.
-- Generate a simple synthesized backing track locally in the browser.
-- Play the vocal and backing track together with separate level controls.
-- Export a WAV mix locally.
+## Current rebuild
+- Record vocals with the device microphone on a secure HTTPS connection.
+- Upload browser-supported audio files.
+- Preview sampled instruments and select accompaniment parts.
+- Generate chord-conditioned multi-track musical material with Google's open-source Magenta MusicVAE model in the browser.
+- Render generated MIDI-style notes through sampled instruments and mix them with the original vocal.
+- Adjust vocal and backing levels, play the mix and export a stereo WAV.
+- Save exported mixes in a local browser library using IndexedDB.
+- No login, subscription, credits or paid API.
 
-## Important limitations
-This is an early prototype, not a finished digital audio workstation. Instrument sounds are synthesized starter tones, not professional sampled instruments. Key and chord progression are selected manually. It does not perform automatic key detection, pitch correction, AI arrangement, voice cloning or cloud storage. No login, subscription, song credits or paid API is required. Long recordings can use significant phone memory; begin with 30–90 second clips. WAV export is limited to three minutes.
+## AI generation details
+The current AI arrangement model is the pretrained Magenta.js `multitrack_chords` MusicVAE checkpoint (about 27 MB). It generates multi-instrument musical note sequences conditioned on the selected chord progression and key. A four-bar generated arrangement is repeated to match the vocal duration.
 
-## Run locally
-Serve this folder from localhost (microphone recording and PWA features require a secure context such as HTTPS or localhost). Opening index.html directly may limit browser features.
+This is genuine pretrained machine-learning generation, not a hand-written beep loop. It is not yet a full vocal-aware producer: it does not transcribe the singer's melody or automatically infer the exact chords, and the model does not have explicit genre labels. Tempo and chord progression are user-selected or estimated separately. Device performance varies.
 
-## Free hosting
-Connect this public GitHub repository to Cloudflare Pages. Choose **Create a project → Connect to Git → this repository**. Use the root directory and no build command. Deploy. Cloudflare Pages will provide an HTTPS website address.
+## Privacy and costs
+Vocal audio and exported mixes are processed and stored locally in the browser. The first AI model and sample-library load requires internet access. No paid API or account is used. Saved mixes remain on the device/browser and can be cleared by clearing site data.
 
-## Testing still required
-The JavaScript has not been certified through full end-to-end testing on Android devices. Test upload, recording, playback, accompaniment generation and WAV export on the target phone before treating this as production-ready.
+## Testing status
+JavaScript syntax compilation and static UI wiring checks passed during the rebuild. Full end-to-end playback, microphone, AI inference, WAV export and Android testing are still required before production release.
