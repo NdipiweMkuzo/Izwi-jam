@@ -1,10 +1,18 @@
 const $ = id => document.getElementById(id);
 
 let vocalBuffer = null;
-let backingBuffer = null;\nlet aceGeneratedBuffer = null;\nlet aceGeneratedUrl = null;\nlet aceConnected = false;\nlet aceConnected = false;
+let backingBuffer = null;
+let aceGeneratedBuffer = null;
+let aceGeneratedUrl = null;
+let aceConnected = false;
+let aceConnected = false;
 let vocalUrl = null;
 let audioCtx = null;
-let backingSource = null;\nlet vocalPlaybackSource = null;\nlet vocalPlaybackGain = null;\nlet trimStartSeconds = 0;\nlet trimEndSeconds = 0;
+let backingSource = null;
+let vocalPlaybackSource = null;
+let vocalPlaybackGain = null;
+let trimStartSeconds = 0;
+let trimEndSeconds = 0;
 let backingPlaybackGain = null;
 let micStream = null;
 let recorder = null;
@@ -876,7 +884,9 @@ $('exportBtn').addEventListener('click', async () => {
     setStatus('Mixing your song and preparing the WAV file…');
     const start=trimStartSeconds,end=trimEndSeconds,duration=Math.max(.05,end-start);
     const frames=Math.ceil(duration*vocalBuffer.sampleRate);
-    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;\n    if(!Offline)throw new Error('Offline audio export is not supported in this browser.');\n    const offline = new Offline(2, frames, vocalBuffer.sampleRate);
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if(!Offline)throw new Error('Offline audio export is not supported in this browser.');
+    const offline = new Offline(2, frames, vocalBuffer.sampleRate);
     const master=offline.createDynamicsCompressor();master.threshold.value=-2;master.knee.value=4;master.ratio.value=3;master.attack.value=.003;master.release.value=.18;master.connect(offline.destination);
     const fadeIn=Math.min(Number($('fadeIn').value),duration/2),fadeOut=Math.min(Number($('fadeOut').value),duration/2);
     const makeTrack=(buffer,level,panValue,muted)=>{
