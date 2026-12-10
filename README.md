@@ -30,7 +30,7 @@ Track-aware Complete, Lego and Extract tasks require the ACE-Step Base model (`a
 
 **No ACE-Step server is bundled or hosted by this static website.** A remote GPU server must be configured by entering its HTTPS URL in the studio. It must allow browser CORS requests and accept the documented REST API. If authentication is enabled, a key can be entered for the current browser session; it is not saved in the project. The vocal recording is uploaded to that server for processing. Do not connect to a server you do not trust.
 
-ACE-Step's output is currently treated as a completed audio mix, not a set of separately editable instrument stems. The source vocal remains unchanged in the editor. Additional stem import and per-instrument editing are future work.
+Complete returns a mixed accompaniment; Lego returns one newly generated instrument layer; Extract returns one isolated stem. These outputs are currently loaded into the editor's single backing lane, so independent multi-stem lanes and stem-by-stem automation are still being built. Cover and Repaint return a full restyled or section-repaired mix for audition and download. The source vocal remains unchanged in the editor.
 
 ## AI infrastructure reality
 ACE-Step is a substantial model and needs GPU/CPU compute and model storage. Cloudflare Workers host the website; they do not run this model. No public free, unlimited ACE-Step inference endpoint is assumed. Until a compatible remote GPU server is available, the full AI producer cannot generate tracks. The app must report that honestly rather than pretending a local sketch is a complete AI-produced song.
