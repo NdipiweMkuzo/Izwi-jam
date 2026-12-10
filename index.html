@@ -52,7 +52,11 @@
         <label class="instrument selected"><input type="checkbox" value="guitar" checked><span>🎸</span><b>Guitar</b></label>
         <label class="instrument"><input type="checkbox" value="bass"><span>🎸</span><b>Bass</b></label>
         <label class="instrument"><input type="checkbox" value="drums"><span>🥁</span><b>Drums</b></label>
+        <label class="instrument"><input type="checkbox" value="saxophone"><span>🎷</span><b>Saxophone</b></label>
+        <label class="instrument"><input type="checkbox" value="trumpet"><span>🎺</span><b>Trumpet</b></label>
         <label class="instrument"><input type="checkbox" value="marimba"><span>🪇</span><b>Marimba</b></label>
+        <label class="instrument"><input type="checkbox" value="organ"><span>🎹</span><b>Organ</b></label>
+        <label class="instrument"><input type="checkbox" value="strings"><span>🎻</span><b>Strings</b></label>
         <label class="instrument"><input type="checkbox" value="custom"><span>✦</span><b>My sound</b></label>
       </div>
       <div class="instrument-builder">
@@ -65,7 +69,7 @@
           <label>Character<select id="instrumentCharacter"><option value="warm">Warm</option><option value="bright">Bright</option><option value="soft">Soft</option><option value="punchy">Punchy</option><option value="dark">Deep / dark</option></select></label>
         </div>
         <div class="builder-actions"><button id="buildInstrumentBtn" class="button primary" type="button">✦ Build my instrument</button><button id="previewCustomBtn" class="button secondary" type="button" disabled>▶ Preview</button><button id="saveInstrumentBtn" class="button secondary" type="button" disabled>♡ Save instrument</button></div>
-        <p id="builderStatus" class="hint" aria-live="polite">This first version uses local sound-design recipes. It is not a trained AI model or a library of recorded instruments.</p>
+        <p id="builderStatus" class="hint" aria-live="polite">Instrument Builder sound recipes remain experimental. The backing arrangement now uses real sampled instruments; AI-style arrangement is not the same as a neural music-generation model.</p>
         <div id="savedInstrumentList" class="saved-instruments" aria-live="polite"></div>
       </div>
       <div class="settings-grid">
@@ -84,7 +88,7 @@
         <label class="wide">Chord progression<select id="progression"><option value="0">C – G – Am – F (bright)</option><option value="1">C – Am – F – G (pop)</option><option value="2">Am – F – C – G (emotional)</option><option value="3">G – D – Em – C (warm)</option></select></label>
       </div>
       <div class="builder-actions"><button id="previewStyleBtn" class="button secondary" type="button">▶ Preview selected style</button><button id="generateBtn" class="button primary" type="button">✦ Create my backing track</button></div>
-      <p class="disclaimer">These are locally synthesized starter sounds, not realistic studio instrument recordings. Use short clips first for best phone performance.</p>
+      <p class="disclaimer">IZWI JAM uses sampled instrument recordings from a free General MIDI sound bank. The first load needs an internet connection; samples are cached by your browser.</p>
     </section>
 
     <section class="panel">
