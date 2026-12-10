@@ -83,3 +83,56 @@ footer b{color:var(--lime);letter-spacing:1px}
 footer span{display:block;margin-top:6px;color:#68758c}
 @media(max-width:600px){.panel{padding:18px;border-radius:18px}.section-head{align-items:flex-start}.section-head .hint{max-width:110px;text-align:right}.instrument-grid{grid-template-columns:repeat(3,1fr)}.mix-row{grid-template-columns:95px 1fr 38px}.hero h1{letter-spacing:-2.7px}.hero{padding-top:46px}.actions .button{flex-basis:100%}.topbar{padding:0 16px}.builder-controls{grid-template-columns:1fr}.builder-actions .button{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* IZWI JAM signature: vivid live-stage energy on a deep studio canvas */
+.hero{text-align:center;padding:42px 12px 32px}
+.hero .eyebrow{justify-content:center;color:#ffd629}
+.hero .eyebrow:before{background:#ff3c2f;box-shadow:0 0 14px #ff3c2f}
+.hero h1{font-size:clamp(46px,11vw,82px);letter-spacing:-3.8px;margin:18px 0 12px}
+.hero h1 span{background:linear-gradient(90deg,#ffe331 5%,#ff8d26 43%,#ff4257 70%,#57d8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero>p{margin:0 auto;max-width:540px}
+.hero-record{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:235px;margin:22px auto 16px;max-width:650px;border-radius:28px;overflow:hidden;background:radial-gradient(ellipse at 50% 70%,#5a1b20 0,#171426 48%,#080c15 78%);border:1px solid #394158;box-shadow:inset 0 0 45px #ff4b3010,0 18px 55px #0007}
+.hero-record:after{content:'';position:absolute;inset:auto 0 0;height:55px;background:linear-gradient(transparent,#ff4b2b18);pointer-events:none}
+.hero-wave{position:absolute;inset:0;display:flex;justify-content:space-evenly;align-items:center;gap:4px;opacity:.85;margin:0;pointer-events:none}
+.hero-wave i{width:5px;height:24%;background:#ff3d39;box-shadow:0 0 13px #ff3d3977}
+.hero-wave i:nth-child(2n){height:48%;background:#ffad26;box-shadow:0 0 13px #ffad2677}
+.hero-wave i:nth-child(3n){height:70%;background:#ffe42d;box-shadow:0 0 13px #ffe42d77}
+.hero-wave i:nth-child(4n){height:38%;background:#24d78b;box-shadow:0 0 13px #24d78b77}
+.record-orb{z-index:1;width:132px;height:132px;border-radius:50%;border:5px solid #ffdc35;background:radial-gradient(circle at 35% 25%,#ff7550,#f20d25 58%,#a90022);color:white;box-shadow:0 0 0 7px #ffb02c24,0 0 28px #ffb02cbb,inset 0 3px 12px #ffffff50;cursor:pointer;display:grid;place-items:center;transition:transform .2s}
+.record-orb span{font-size:54px;filter:drop-shadow(0 3px 4px #790018)}
+.record-orb:hover{transform:scale(1.045)}
+.record-caption{z-index:1;margin-top:12px;font:800 15px 'Space Grotesk',sans-serif;letter-spacing:1.5px;color:#fff}
+.record-status{z-index:1;color:#f4c8b9;font-size:12px;margin-top:5px}
+.hero-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:520px;margin:0 auto}
+.shortcut{border:1px solid #ffffff1d;border-radius:17px;min-height:88px;padding:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:white;text-align:center;box-shadow:0 9px 22px #0005;transition:.2s}
+.shortcut:hover{transform:translateY(-2px);filter:brightness(1.1)}
+.shortcut span{font-size:25px;line-height:1.2}
+.shortcut b{font-size:14px;margin-top:4px}
+.shortcut small{font-size:10px;color:#ffffffb5;margin-top:2px}
+.upload-shortcut{background:linear-gradient(145deg,#a000e8,#5200a8);border-color:#d75cff66}
+.songs-shortcut{background:linear-gradient(145deg,#00ad66,#006b4b);border-color:#55f4ad66}
+.panel{border-radius:21px;background:linear-gradient(150deg,#111827,#080d17);border-color:#384158;box-shadow:0 15px 40px #0007,inset 0 1px #ffffff0b}
+.step{background:linear-gradient(135deg,#ffe52e,#ff9b25);color:#15100a;box-shadow:0 0 17px #ffcf3235}
+.section-head h2{font-size:20px}
+.upload{background:linear-gradient(110deg,#171d2a,#0b111d);border:1px dashed #6c7891}
+.upload-icon{background:linear-gradient(145deg,#ffe42c,#ff9a20);color:#17120b;border:0;font-weight:900}
+.instrument-grid{gap:10px}
+.instrument{min-height:92px;border-radius:14px;background:linear-gradient(150deg,#171d2b,#0a0f18);border:1px solid #596071;box-shadow:inset 0 1px #ffffff0b}
+.instrument:nth-child(1){border-color:#f2cb24}
+.instrument:nth-child(2){border-color:#ff8b35}
+.instrument:nth-child(3){border-color:#39dca0}
+.instrument:nth-child(4){border-color:#ff5c58}
+.instrument:nth-child(5){border-color:#35bdf4}
+.instrument:nth-child(6){border-color:#b48cff}
+.instrument:has(input:checked){background:linear-gradient(145deg,#242d3d,#111927);box-shadow:inset 0 0 0 1px #ffe52c40,0 0 17px #ffe52c12}
+.instrument-builder{background:linear-gradient(145deg,#1a2030,#0c121e);border-color:#46516a}
+.builder-spark{background:linear-gradient(135deg,#ffdf32,#ff763e);color:#15100a}
+.button.primary{background:linear-gradient(110deg,#ffe32b,#ff9d22);color:#17120a;box-shadow:0 5px 20px #ffbd2935}
+.button.secondary{background:linear-gradient(145deg,#222d42,#141c2c);border-color:#3d4c68;color:#f3f6ff}
+#previewStyleBtn{border-color:#ffb62d;color:#ffdf62}
+#generateBtn{background:linear-gradient(100deg,#ff302c,#c90036);color:white;box-shadow:0 6px 22px #ff263b38}
+input[type=range]{accent-color:#ffe02b}
+.settings-grid select,.builder-prompt input,.builder-controls select{background:#080e18;border-color:#3c4960}
+.mix-row output{color:#ffe24a}
+footer b{color:#ffe02c}
+@media(max-width:600px){.hero-record{min-height:215px}.record-orb{width:118px;height:118px}.hero-wave i{width:4px}.shortcut{min-height:82px}}
