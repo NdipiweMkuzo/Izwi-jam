@@ -1200,7 +1200,14 @@ async function generateWithAceStep(){
   $('aceResultAudio').src=aceGeneratedUrl;
   $('aceDownloadLink').href=aceGeneratedUrl;
   $('aceResultPanel').hidden=false;
-  setStatus('ACE-Step has produced a completed audio version. Listen, download it, then bring it into the editor for further work.');
+  if(task==='complete'||task==='lego'||task==='extract'){
+    backingBuffer=aceGeneratedBuffer;
+    drawWaveform($('backingWaveform'),backingBuffer);
+    $('backingTrackTime').textContent=durationText(backingBuffer.duration);
+    $('playBtn').disabled=false;$('exportBtn').disabled=false;
+  }
+  try{await saveSongToLibrary(blob);}catch(error){console.warn('Could not save AI production to song library',error);}
+  setStatus(task==='complete'?'AI accompaniment generated and loaded as your backing track. Play it with your original vocal or export the mix.':task==='lego'?'AI instrument layer generated and loaded as your backing track.':task==='extract'?'AI stem extracted and loaded as your backing track.':'AI-produced version is ready to listen to and download.');
 }
 $('aceGenerateBtn').addEventListener('click',async()=>{
   const button=$('aceGenerateBtn');button.disabled=true;button.textContent='AI PRODUCER IS WORKING…';
