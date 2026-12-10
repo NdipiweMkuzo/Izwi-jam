@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 
 let vocalBuffer = null;
-let backingBuffer = null;\nlet aceGeneratedBuffer = null;\nlet aceGeneratedUrl = null;\nlet aceConnected = false;
+let backingBuffer = null;\nlet aceGeneratedBuffer = null;\nlet aceGeneratedUrl = null;\nlet aceConnected = false;\nlet aceConnected = false;
 let vocalUrl = null;
 let audioCtx = null;
 let backingSource = null;\nlet vocalPlaybackSource = null;\nlet vocalPlaybackGain = null;\nlet trimStartSeconds = 0;\nlet trimEndSeconds = 0;
@@ -871,7 +871,7 @@ function wavBlob(buffer) {
 }
 
 $('exportBtn').addEventListener('click', async () => {
-  if (!vocalBuffer || !backingBuffer) return;
+  if (!vocalBuffer) return;
   try {
     setStatus('Mixing your song and preparing the WAV file…');
     const start=trimStartSeconds,end=trimEndSeconds,duration=Math.max(.05,end-start);
@@ -1103,9 +1103,20 @@ $('aceConnectBtn').addEventListener('click',async()=>{
     const response=await aceRequest('/health');
     const data=await response.json();
     if(data.error)throw new Error(data.error);
-    status.textContent='Connected · '+(data.data?.service||'ACE-Step API');
-    status.classList.add('connected');$('aceGenerateBtn').disabled=!vocalBuffer;
-    setStatus('ACE-Step AI producer is connected. Upload or record a vocal to generate accompaniment.');
+    const modelsResponse=await aceRequest('/v1/models');
+    const modelsPayload=await modelsResponse.json();
+    const models=modelsPayload.data?.models||[];
+    const compatible=models.filter(model=>!String(model.name||'').toLowerCase().includes('turbo'));
+    aceConnected=compatible.length>0;
+    if(!aceConnected){
+      status.textContent='Server online · Base/SFT model required for vocal completion';
+      status.classList.remove('connected');$('aceGenerateBtn').disabled=true;
+      setStatus('The AI server is reachable, but its loaded model is Turbo. Load an ACE-Step Base or SFT model to use vocal completion.');
+    }else{
+      status.textContent='Connected · '+compatible.map(model=>model.name).join(', ');
+      status.classList.add('connected');$('aceGenerateBtn').disabled=!vocalBuffer;
+      setStatus('ACE-Step Base/SFT producer connected. Upload or record a vocal to generate accompaniment.');
+    }
   }catch(error){aceConnected=false;$('aceGenerateBtn').disabled=true;status.textContent=error.message;setStatus('AI connection failed: '+error.message);}
   finally{button.disabled=false;}
 });
