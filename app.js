@@ -5,6 +5,7 @@ let backingBuffer = null;
 let vocalUrl = null;
 let audioCtx = null;
 let backingSource = null;
+let backingPlaybackGain = null;
 let micStream = null;
 let recorder = null;
 let chunks = [];
@@ -48,6 +49,7 @@ function stopAll() {
   if (backingSource) {
     try { backingSource.stop(); } catch (_) {}
     backingSource = null;
+    backingPlaybackGain = null;
   }
 }
 
@@ -105,7 +107,7 @@ $('bpm').addEventListener('input', () => {
     const value = Number($(sliderId).value);
     $(outputId).value = value + '%';
     $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
-    if (backingSource) backingSource.gainNode.gain.value = Number($('backLevel').value) / 100;
+    if (backingPlaybackGain) backingPlaybackGain.gain.value = Number($('backLevel').value) / 100;
   });
 });
 
@@ -148,6 +150,9 @@ async function previewInstrument(name) {
       [0, 0, 7].forEach((step, index) => addTone(ctx, ctx.destination, midiHz(40 + step), now + index * 0.25, 0.30, 'sine', 0.26));
     } else if (name === 'marimba') {
       [0, 4, 7, 12].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.19, 0.52, 'sine', 0.22));
+    } else if (name === 'custom') {
+      if (customInstrument) [0,4,7,12].forEach((n,i)=>playRecipeTone(ctx,ctx.destination,root*Math.pow(2,n/12),now+i*.17,.85,customInstrument,.17));
+      else { $('builderStatus').textContent='Build your custom instrument first, then select My sound.'; }
     } else if (name === 'drums') {
       for (let beat = 0; beat < 4; beat++) {
         const at = now + beat * 0.24;
@@ -337,12 +342,18 @@ function analyseTempo(buffer) {
 }
 
 $('analyseBtn').addEventListener('click', () => {
-  if (!vocalBuffer) return;
-  const result = analyseTempo(vocalBuffer);
-  $('bpm').value = result.bpm;
-  $('bpmOut').value = result.bpm;
-  const quality = result.confidence > 0.25 ? 'stronger' : result.confidence > 0.08 ? 'tentative' : 'low';
-  $('analysisStatus').textContent = 'Estimated tempo: ' + result.bpm + ' BPM (' + quality + ' confidence). Vocal phrasing can differ from the beat, so adjust the slider if the groove feels off.';
+  if (!vocalBuffer) { $('analysisStatus').textContent = 'First upload or record your vocals.'; return; }
+  try {
+    $('analyseBtn').disabled = true;
+    $('analysisStatus').textContent = 'Listening for the pulse…';
+    const result = analyseTempo(vocalBuffer);
+    $('bpm').value = result.bpm;
+    $('bpmOut').value = result.bpm;
+    const quality = result.confidence > 0.25 ? 'stronger' : result.confidence > 0.08 ? 'tentative' : 'low';
+    $('analysisStatus').textContent = 'Estimated tempo: ' + result.bpm + ' BPM (' + quality + ' confidence). This is an estimate; adjust it if the groove feels off.';
+  } catch (error) {
+    console.error(error); $('analysisStatus').textContent = 'Tempo analysis failed in this browser. You can still set BPM manually.';
+  } finally { $('analyseBtn').disabled = false; }
 });
 
 $('enhanceBtn').addEventListener('click', async () => {
@@ -386,7 +397,7 @@ $('enhanceBtn').addEventListener('click', async () => {
     setStatus('Your vocals have been cleaned up on this device.');
   } catch (error) {
     console.error(error);
-    $('analysisStatus').textContent = 'Vocal cleanup could not be completed on this browser.';
+    $('analysisStatus').textContent = 'Vocal cleanup failed: ' + (error.message || 'this browser may not support offline audio processing.');
   } finally {
     $('enhanceBtn').disabled = false;
   }
@@ -470,6 +481,47 @@ $('saveInstrumentBtn').addEventListener('click',()=>{
 });
 renderSavedInstruments();
 
+
+async function previewSelectedStyle() {
+  const button=$('previewStyleBtn');
+  try {
+    button.disabled=true; button.textContent='Preparing preview…';
+    const ctx=await unlockAudio();
+    const bpm=Number($('bpm').value), beat=60/bpm, genre=$('genre').value;
+    const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    if(!Offline) throw new Error('Offline audio is not supported in this browser.');
+    const offline=new Offline(2,Math.ceil(8*beat*ctx.sampleRate),ctx.sampleRate);
+    const key=noteMap[$('key').value], progression=progressions[Number($('progression').value)]||progressions[0];
+    const groove={afropop:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},soul:{kick:[0,2.5],snare:[1,3],hat:[1,3]},amapiano:{kick:[0,2.75],snare:[2],hat:[.5,1.5,2.5,3,3.5]},hiphop:{kick:[0,2.5],snare:[2],hat:[0,1,2,3]},gospel:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},acoustic:{kick:[0],snare:[2],hat:[1,3]}}[genre];
+    for(let bar=0;bar<2;bar++){
+      const chord=progression[bar%progression.length], root=48+key+chord.root, tones=chord.quality==='min'?[0,3,7]:[0,4,7], at=bar*4*beat;
+      const styleGain=genre==='amapiano'?.18:genre==='hiphop'?.13:.10;
+      if(genre==='gospel'||genre==='soul'){
+        tones.forEach((n,i)=>addTone(offline,offline.destination,midiHz(root+n+12),at,beat*3.7,'triangle',styleGain*.55));
+        [0,2].forEach(n=>addTone(offline,offline.destination,midiHz(root-12+n),at+n*beat,beat*.8,'sine',.14));
+      } else if(genre==='acoustic'){
+        [0,1,2,3].forEach((n)=>tones.forEach((t,k)=>addTone(offline,offline.destination,midiHz(root+t+12),at+n*beat+k*.025,beat*.38,'triangle',.045)));
+      } else {
+        [0,2].forEach(n=>tones.forEach(t=>addTone(offline,offline.destination,midiHz(root+t+12),at+n*beat,beat*.75,'triangle',.06)));
+      }
+      groove.kick.forEach(n=>addDrumHit(offline,at+n*beat,'kick'));
+      groove.snare.forEach(n=>addDrumHit(offline,at+n*beat,'snare'));
+      groove.hat.forEach(n=>addDrumHit(offline,at+n*beat,'hat'));
+      if(genre==='amapiano') [0,1.5,2.75].forEach(n=>addTone(offline,offline.destination,midiHz(root-12),at+n*beat,beat*.55,'sine',.25));
+      else if(genre==='hiphop') [0,2.5].forEach(n=>addTone(offline,offline.destination,midiHz(root-12),at+n*beat,beat*.9,'sine',.20));
+      else [0,2].forEach(n=>addTone(offline,offline.destination,midiHz(root-12),at+n*beat,beat*.8,'sine',.15));
+    }
+    const demo=await offline.startRendering();
+    const source=ctx.createBufferSource(), gain=ctx.createGain();
+    source.buffer=demo;gain.gain.value=.85;source.connect(gain).connect(ctx.destination);source.start();
+    setStatus('Previewing '+$('genre').selectedOptions[0].text+'. Adjust the style, tempo or key and preview again.');
+  } catch(error) {
+    console.error(error);setStatus('Style preview failed: '+(error.message||'audio is unavailable.'));
+  } finally {button.disabled=false;button.textContent='▶ Preview selected style';}
+}
+$('previewStyleBtn').addEventListener('click',previewSelectedStyle);
+$('genre').addEventListener('change',()=>{setStatus('Selected '+$('genre').selectedOptions[0].text+'. Tap Preview selected style to hear its groove.');});
+
 function addDrumHit(ctx, when, type) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -495,7 +547,7 @@ function addDrumHit(ctx, when, type) {
 
 $('generateBtn').addEventListener('click', async () => {
   if (!vocalBuffer) {
-    setStatus('Record or upload your vocals first. You can tap an instrument to hear a preview at any time.');
+    setStatus('Record or upload your vocals first. You can tap Preview selected style to hear a demo without vocals.');
     return;
   }
   const selected = [...document.querySelectorAll('.instrument input:checked')].map(input => input.value).filter(value => value !== 'custom' || Boolean(customInstrument));
@@ -508,6 +560,7 @@ $('generateBtn').addEventListener('click', async () => {
     setStatus('Creating your backing track on this device…');
     const bpm = Number($('bpm').value);
     const genre = $('genre') ? $('genre').value : 'afropop';
+    const groove = {afropop:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},soul:{kick:[0,2.5],snare:[1,3],hat:[1,3]},amapiano:{kick:[0,2.75],snare:[2],hat:[.5,1.5,2.5,3,3.5]},hiphop:{kick:[0,2.5],snare:[2],hat:[0,1,2,3]},gospel:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},acoustic:{kick:[0],snare:[2],hat:[1,3]}}[genre] || {kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]};
     const beat = 60 / bpm;
     const barLength = beat * 4;
     const bars = Math.ceil(vocalBuffer.duration / barLength);
@@ -541,8 +594,7 @@ $('generateBtn').addEventListener('click', async () => {
         }
       }
       if (selected.includes('bass')) {
-        const bassSteps = genre === 'amapiano' ? [0, 1.5, 2.75] :
-          genre === 'hiphop' ? [0, 2] : genre === 'soul' ? [0, 1.5, 2, 3] : [0, 2];
+        const bassSteps = genre === 'amapiano' ? [0, 1.5, 2.75] : genre === 'soul' ? [0, 1.5, 2, 3] : genre === 'gospel' ? [0, 2, 3] : genre === 'acoustic' ? [0, 2] : genre === 'hiphop' ? [0, 2.5] : [0, 2];
         bassSteps.forEach((step, index) => {
           const note = genre === 'amapiano' && index === 1 ? chordRoot - 5 : chordRoot - 12;
           addTone(offline, offline.destination, midiHz(note), start + step * beat, beat * (genre === 'amapiano' ? 0.52 : 0.82), 'sine', genre === 'amapiano' ? 0.25 : 0.19);
@@ -561,23 +613,9 @@ $('generateBtn').addEventListener('click', async () => {
         }
       }
       if (selected.includes('drums')) {
-        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
-          const at = start + beatIndex * beat;
-          if (genre === 'amapiano') {
-            if (beatIndex === 0 || beatIndex === 3) addDrumHit(offline, at, 'kick');
-            if (beatIndex === 2) addDrumHit(offline, at, 'snare');
-            addDrumHit(offline, at + beat * 0.5, 'hat');
-            addDrumHit(offline, at + beat * 0.75, 'hat');
-          } else if (genre === 'hiphop') {
-            if (beatIndex === 0) addDrumHit(offline, at, 'kick');
-            if (beatIndex === 2) addDrumHit(offline, at, 'snare');
-            addDrumHit(offline, at + beat * 0.5, 'hat');
-          } else {
-            if (beatIndex === 0 || beatIndex === 2) addDrumHit(offline, at, 'kick');
-            else addDrumHit(offline, at, 'snare');
-            addDrumHit(offline, at + beat * 0.5, 'hat');
-          }
-        }
+        groove.kick.forEach(step => addDrumHit(offline, start + step * beat, 'kick'));
+        groove.snare.forEach(step => addDrumHit(offline, start + step * beat, 'snare'));
+        groove.hat.forEach(step => addDrumHit(offline, start + step * beat, 'hat'));
       }
     }
 
@@ -610,7 +648,8 @@ $('playBtn').addEventListener('click', async () => {
       source.connect(gain).connect(ctx.destination);
       source.start();
       backingSource = source;
-      backingSource.onended = () => { backingSource = null; };
+      backingPlaybackGain = gain;
+      backingSource.onended = () => { backingSource = null; backingPlaybackGain = null; };
     }
     setStatus(backingBuffer ? 'Playing your vocal and backing track together.' : 'Playing your vocal recording. Create a backing track to add instruments.');
   } catch (error) {
