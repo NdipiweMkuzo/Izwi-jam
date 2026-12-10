@@ -161,10 +161,8 @@ document.querySelectorAll('.instrument input').forEach(input => {
   input.addEventListener('change', () => {
     const card = input.closest('.instrument');
     card.classList.toggle('selected', input.checked);
-    if (input.checked) {
-      previewInstrument(input.value);
-      setStatus(input.value.charAt(0).toUpperCase() + input.value.slice(1) + ' preview. Select more instruments or create your backing track.');
-    }
+    previewInstrument(input.value);
+    setStatus(input.value.charAt(0).toUpperCase() + input.value.slice(1) + ' preview. Selected instruments will be included when you create your backing track.');
   });
 });
 
