@@ -1,4 +1,4 @@
-const CACHE = 'izwi-jam-approved-v1';
+const CACHE = 'izwi-jam-mobile-editor-v1';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', event => {
