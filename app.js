@@ -888,7 +888,7 @@ $('exportBtn').addEventListener('click', async () => {
     const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if(!Offline)throw new Error('Offline audio export is not supported in this browser.');
     const offline = new Offline(2, frames, vocalBuffer.sampleRate);
-    const master=offline.createDynamicsCompressor();master.threshold.value=-2;master.knee.value=4;master.ratio.value=3;master.attack.value=.003;master.release.value=.18;master.connect(offline.destination);
+    const master=offline.createDynamicsCompressor();\n    const preset=$('masterPreset').value;\n    master.threshold.value=preset==='loud'?-14:preset==='warm'?-9:-6;\n    master.knee.value=preset==='loud'?8:12;master.ratio.value=preset==='loud'?5:preset==='warm'?2:2.5;master.attack.value=.004;master.release.value=.2;master.connect(offline.destination);
     const fadeIn=Math.min(Number($('fadeIn').value),duration/2),fadeOut=Math.min(Number($('fadeOut').value),duration/2);
     const makeTrack=(buffer,level,panValue,muted)=>{
       if(!buffer||muted||start>=buffer.duration)return;
