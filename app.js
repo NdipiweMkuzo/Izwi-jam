@@ -5,6 +5,7 @@ let backingBuffer = null;
 let aceGeneratedBuffer = null;
 let aceGeneratedUrl = null;
 let aceConnected = false;
+let aceLoadedModels = [];
 let vocalUrl = null;
 let audioCtx = null;
 let backingSource = null;
@@ -100,7 +101,7 @@ async function loadAudioFile(file) {
     initialiseEditor(decoded.duration);
     $('exportBtn').disabled = false;
     $('playBtn').disabled = false;
-    $('aceGenerateBtn').disabled = !aceConnected;
+    updateAceGenerateAvailability();
     $('fileInfo').hidden = false;
     $('analyseBtn').disabled = false;
     $('enhanceBtn').disabled = false;
@@ -1115,23 +1116,23 @@ $('aceConnectBtn').addEventListener('click',async()=>{
     if(data.error)throw new Error(data.error);
     const modelsResponse=await aceRequest('/v1/models');
     const modelsPayload=await modelsResponse.json();
-    const models=modelsPayload.data?.models||[];
-    const compatible=models.filter(model=>String(model.name||'').toLowerCase().includes('base'));
-    aceConnected=compatible.length>0;
+    aceLoadedModels=(modelsPayload.data?.models||[]).map(model=>String(model.name||'').toLowerCase()).filter(Boolean);
+    aceConnected=aceLoadedModels.length>0;
     if(!aceConnected){
-      status.textContent='Server online · Base model required for track-aware AI operations';
-      status.classList.remove('connected');$('aceGenerateBtn').disabled=true;
-      setStatus('The AI server is reachable, but track-aware operations require an ACE-Step Base model. Load acestep-v15-base on the server.');
+      status.textContent='Server online · no loaded music model found';
+      status.classList.remove('connected');
+      setStatus('The AI server is reachable, but no loaded music model was reported. Load a model on the server.');
     }else{
-      status.textContent='Connected · '+compatible.map(model=>model.name).join(', ');
-      status.classList.add('connected');$('aceGenerateBtn').disabled=!vocalBuffer;
-      setStatus('ACE-Step Base producer connected. Upload or record a vocal to generate accompaniment.');
+      status.textContent='Connected · '+aceLoadedModels.join(', ');
+      status.classList.add('connected');
+      updateAceGenerateAvailability();
+      setStatus('ACE-Step server connected. Complete, Lego and Extract require the Base model; Cover and Repaint work with other supported models.');
     }
-  }catch(error){aceConnected=false;$('aceGenerateBtn').disabled=true;status.textContent=error.message;setStatus('AI connection failed: '+error.message);}
+  }catch(error){aceConnected=false;aceLoadedModels=[];$('aceGenerateBtn').disabled=true;status.textContent=error.message;setStatus('AI connection failed: '+error.message);}
   finally{button.disabled=false;}
 });
-$('aceServerUrl').addEventListener('input',()=>{$('aceGenerateBtn').disabled=true;$('aceConnectionStatus').textContent='Connection not tested';$('aceConnectionStatus').classList.remove('connected');});
-$('aceApiKey').addEventListener('input',()=>{$('aceGenerateBtn').disabled=true;$('aceConnectionStatus').textContent='Connection not tested';$('aceConnectionStatus').classList.remove('connected');});
+$('aceServerUrl').addEventListener('input',()=>{aceConnected=false;aceLoadedModels=[];$('aceGenerateBtn').disabled=true;$('aceConnectionStatus').textContent='Connection not tested';$('aceConnectionStatus').classList.remove('connected');});
+$('aceApiKey').addEventListener('input',()=>{aceConnected=false;aceLoadedModels=[];$('aceGenerateBtn').disabled=true;$('aceConnectionStatus').textContent='Connection not tested';$('aceConnectionStatus').classList.remove('connected');});
 async function generateWithAceStep(){
   if(!vocalBuffer)throw new Error('Record or upload your vocal first.');
   if(!aceBase())throw new Error('Connect an ACE-Step server first.');
@@ -1215,3 +1216,13 @@ $('aceGenerateBtn').addEventListener('click',async()=>{
   catch(error){console.error(error);setStatus('AI producer could not finish: '+(error.message||'Unknown error'));}
   finally{button.disabled=false;button.textContent='✦ GENERATE WITH AI PRODUCER';}
 });
+
+function updateAceGenerateAvailability(){
+  const task=$('aceTaskType').value;
+  const needsBase=['complete','lego','extract'].includes(task);
+  const hasBase=aceLoadedModels.some(name=>name.includes('base'));
+  const allowed=aceConnected&&(!needsBase||hasBase);
+  $('aceGenerateBtn').disabled=!allowed||!vocalBuffer;
+  if(aceConnected&&needsBase&&!hasBase)$('aceConnectionStatus').textContent='Connected · this task requires acestep-v15-base';
+}
+$('aceTaskType').addEventListener('change',updateAceGenerateAvailability);
