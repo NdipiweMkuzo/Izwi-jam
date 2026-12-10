@@ -12,13 +12,14 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#" aria-label="IZWI JAM home"><span class="brand-mark">♫</span><span>IZWI <b>JAM</b></span></a>
-    <span class="free-tag">100% FREE · NO SUBSCRIPTION</span>
+    <span class="free-tag">FREE STUDIO · NO SUBSCRIPTION</span>
   </header>
+  <nav class="studio-tabs" aria-label="Main navigation"><button class="active" data-scroll="home">Studio</button><button data-scroll="create">Create</button><button data-scroll="library">My Songs</button><button data-scroll="settings">Settings</button></nav>
   <main>
-    <section class="hero">
+    <section class="hero" id="home">
       <div class="eyebrow">DREAM · CREATE · SHARE</div>
       <h1>Your voice.<br><span>Your music.</span></h1>
-      <p>Turn the song in your heart into your own sound. Record your voice, choose your instruments and create a backing track.</p>
+      <p>Record your voice. Let AI help build the music around it. Shape the sound, mix your song and save your own track.</p>
       <div class="hero-record">
         <div class="hero-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <button id="recordBtn" class="record-orb" type="button" aria-label="Record vocals"><span>🎙</span></button>
@@ -31,7 +32,7 @@
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="voicePanel">
       <div class="section-head"><div><span class="step">01</span><h2>Bring your voice</h2></div><span class="hint">Upload or record</span></div>
       <label class="upload" for="audioFile"><span class="upload-icon">↑</span><span><b>Choose an audio file</b><small>MP3, WAV, M4A or OGG · up to 35 MB</small></span></label>
       <input id="audioFile" type="file" accept="audio/*" hidden>
@@ -44,8 +45,8 @@
       <p id="analysisStatus" class="hint" aria-live="polite">Upload or record vocals to analyse the tempo and improve the vocal balance.</p>
     </section>
 
-    <section class="panel">
-      <div class="section-head"><div><span class="step">02</span><h2>Choose your instruments</h2></div><span class="hint">Tap to preview</span></div>
+    <section class="panel" id="create">
+      <div class="section-head"><div><span class="step">02</span><h2>Build your sound</h2></div><span class="hint">Tap to preview</span></div>
       <p class="disclaimer">Choose the sounds you want in your backing track. Tap an instrument tile to hear a preview.</p>
       <div class="instrument-grid">
         <label class="instrument selected"><input type="checkbox" value="piano" checked><span>🎹</span><b>Piano</b></label>
@@ -60,19 +61,20 @@
         
       </div>
       <div class="instrument-builder">
-        <div class="builder-heading"><span class="builder-spark">✦</span><div><b>AI Instrument Builder</b><small>Next development stage: custom AI-designed parts using the sampled instruments.</small></div></div>
+        <div class="builder-heading"><span class="builder-spark">✦</span><div><b>Custom Instrument Lab</b><small>Experimental sound design tools.</small></div></div>
         <label class="builder-prompt">Describe your instrument
-          <input id="instrumentPrompt" type="text" maxlength="100" placeholder="Custom instrument builder is being rebuilt" disabled>
+          <input id="instrumentPrompt" type="text" maxlength="100" placeholder="Describe a sound you want">
         </label>
         <div class="builder-controls">
-          <label>Instrument family<select id="instrumentFamily" disabled><option value="keys">Keys</option><option value="pluck">Plucked strings</option><option value="bass">Bass</option><option value="bell">Mallet / bell</option><option value="pad">Warm pad</option><option value="drum">Percussion</option></select></label>
-          <label>Character<select id="instrumentCharacter" disabled><option value="warm">Warm</option><option value="bright">Bright</option><option value="soft">Soft</option><option value="punchy">Punchy</option><option value="dark">Deep / dark</option></select></label>
+          <label>Instrument family<select id="instrumentFamily"><option value="keys">Keys</option><option value="pluck">Plucked strings</option><option value="bass">Bass</option><option value="bell">Mallet / bell</option><option value="pad">Warm pad</option><option value="drum">Percussion</option></select></label>
+          <label>Character<select id="instrumentCharacter"><option value="warm">Warm</option><option value="bright">Bright</option><option value="soft">Soft</option><option value="punchy">Punchy</option><option value="dark">Deep / dark</option></select></label>
         </div>
-        <div class="builder-actions"><button id="buildInstrumentBtn" class="button primary" type="button" disabled>✦ AI instrument builder in development</button><button id="previewCustomBtn" class="button secondary" type="button" disabled>▶ Preview</button><button id="saveInstrumentBtn" class="button secondary" type="button" disabled>♡ Save instrument</button></div>
-        <p id="builderStatus" class="hint" aria-live="polite">The old beep-based custom sound builder is paused. Choose the sampled piano, acoustic guitar, saxophone, trumpet, bass, drums, marimba, organ or strings above.</p>
+        <div class="builder-actions"><button id="buildInstrumentBtn" class="button primary" type="button" >✦ Build sound</button><button id="previewCustomBtn" class="button secondary" type="button" disabled>▶ Preview</button><button id="saveInstrumentBtn" class="button secondary" type="button" disabled>♡ Save instrument</button></div>
+        <p id="builderStatus" class="hint" aria-live="polite">Build and preview a custom tone recipe. This is sound design, not a neural AI instrument model.</p>
         <div id="savedInstrumentList" class="saved-instruments" aria-live="polite"></div>
       </div>
-      <div class="settings-grid">
+      <div class="ai-banner"><div class="ai-badge">AI</div><div><b>AI Arrangement Studio</b><p>Generate original multi-instrument parts with a pretrained music model, guided by your selected chords and tempo. First use downloads the model to your browser.</p></div></div>
+      <div class="settings-grid" id="settings">
         <label class="wide">Music style<select id="genre">
           <option value="afropop">Afro-pop / contemporary African pop</option>
           <option value="soul">Soul &amp; R&amp;B</option>
@@ -87,19 +89,21 @@
         <label>Key<select id="key"><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option><option>A</option><option>B</option></select></label>
         <label class="wide">Chord progression<select id="progression"><option value="0">C – G – Am – F (bright)</option><option value="1">C – Am – F – G (pop)</option><option value="2">Am – F – C – G (emotional)</option><option value="3">G – D – Em – C (warm)</option></select></label>
       </div>
-      <div class="builder-actions"><button id="previewStyleBtn" class="button secondary" type="button">▶ Preview selected style</button><button id="generateBtn" class="button primary" type="button">✦ Create my backing track</button></div>
+      <div class="builder-actions"><button id="previewStyleBtn" class="button secondary" type="button">▶ Preview selected style</button><button id="generateBtn" class="button primary" type="button">✦ Generate AI backing track</button></div>
       <p class="disclaimer">IZWI JAM uses sampled instrument recordings from a free General MIDI sound bank. The first load needs an internet connection; samples are cached by your browser.</p>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="mix">
       <div class="section-head"><div><span class="step">03</span><h2>Mix your song</h2></div><span class="hint">Balance the sound</span></div>
       <div class="mix-row"><label for="voiceLevel">Your voice</label><input id="voiceLevel" type="range" min="0" max="100" value="90"><output id="voiceOut">90%</output></div>
       <div class="mix-row"><label for="backLevel">Backing track</label><input id="backLevel" type="range" min="0" max="100" value="65"><output id="backOut">65%</output></div>
       <div class="actions"><button id="playBtn" class="button primary" type="button" disabled>▶ Play mix</button><button id="stopBtn" class="button secondary" type="button">■ Stop</button><button id="exportBtn" class="button secondary" type="button" disabled>↓ Export WAV</button></div>
       <p id="mixStatus" class="hint" aria-live="polite">Studio ready. Upload or record your voice, or preview a style to get started.</p>
     </section>
+    <section class="panel library-panel" id="library"><div class="section-head"><div><span class="step">04</span><h2>My Songs</h2></div><span class="hint">Saved on this device</span></div><p class="disclaimer">Your exported mixes are saved in this browser. They are not uploaded to a server.</p><div id="savedSongs" class="saved-songs"><p class="hint">Your finished songs will appear here.</p></div></section>
     <footer><b>IZWI JAM</b> · YOUR VOICE. YOUR MUSIC.<span>Dream · Create · Share · Made for the next generation of sound.</span><span>Instrument samples: MusyngKite by Roberto Giammaria · CC BY-SA 3.0 (share-alike). SoundFont player: MIT licence.</span></footer>
   </main>
+  <script>document.querySelectorAll("[data-scroll]").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll("[data-scroll]").forEach(item=>item.classList.remove("active"));button.classList.add("active");document.getElementById(button.dataset.scroll)?.scrollIntoView({behavior:"smooth",block:"start"});}));</script>
   <script src="app.js"></script>
 </body>
 </html>
