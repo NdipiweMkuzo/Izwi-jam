@@ -137,40 +137,117 @@ function addTone(ctx, destination, frequency, start, duration, wave, gain, decay
   voice.connect(filter).connect(envelope).connect(destination);
 }
 
+
+const GM_INSTRUMENTS = {
+  piano:'acoustic_grand_piano', guitar:'acoustic_guitar_steel', bass:'electric_bass_finger',
+  drums:'percussion', marimba:'marimba', saxophone:'tenor_sax', trumpet:'trumpet',
+  organ:'drawbar_organ', strings:'string_ensemble_1'
+};
+let soundfontLoaderPromise = null;
+const soundfontCache = new WeakMap();
+function loadSoundfontLibrary() {
+  if (window.Soundfont && (window.Soundfont.instrument || typeof window.Soundfont === 'function')) return Promise.resolve();
+  if (soundfontLoaderPromise) return soundfontLoaderPromise;
+  soundfontLoaderPromise = new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js';
+    script.onload=()=>window.Soundfont ? resolve() : reject(new Error('The instrument player did not load.'));
+    script.onerror=()=>reject(new Error('Could not download the free instrument library. Check your internet connection and try again.'));
+    document.head.appendChild(script);
+  });
+  return soundfontLoaderPromise;
+}
+async function getSampledInstrument(ctx, name) {
+  await loadSoundfontLibrary();
+  let contextCache=soundfontCache.get(ctx);
+  if(!contextCache){contextCache=new Map();soundfontCache.set(ctx,contextCache);}
+  if(contextCache.has(name)) return contextCache.get(name);
+  const factory=window.Soundfont.instrument || window.Soundfont;
+  const notes=[36,40,43,47,48,52,55,59,60,64,67,71,72,76,79,83,84,88];
+  const pending=factory(ctx,name,{soundfont:'FluidR3_GM',format:'mp3',notes,destination:ctx.destination});
+  contextCache.set(name,pending);
+  try { const instrument=await pending; contextCache.set(name,instrument); return instrument; }
+  catch(error){contextCache.delete(name);throw error;}
+}
+const SAMPLE_NOTE_SET=[36,40,43,47,48,52,55,59,60,64,67,71,72,76,79,83,84,88];
+function chordNotes(chordRoot, quality) { return quality==='min'?[0,3,7]:[0,4,7]; }
+function scheduleSample(player,note,when,duration,gain=.7) {
+  const safeNote=Math.max(28,Math.min(92,Math.round(note)));
+  player.play(safeNote,when,duration,{gain});
+}
+async function renderSampledBacking(ctx,durationSeconds,config) {
+  const bpm=config.bpm, beat=60/bpm, barLength=beat*4;
+  const bars=Math.ceil(durationSeconds/barLength);
+  const progression=progressions[config.progression]||progressions[0];
+  const keyOffset=noteMap[config.key]??0;
+  const selected=config.selected;
+  const players={};
+  const entries=selected.filter(id=>GM_INSTRUMENTS[id]);
+  if(!entries.length) throw new Error('Select at least one instrument.');
+  await Promise.all(entries.map(async id=>{players[id]=await getSampledInstrument(ctx,GM_INSTRUMENTS[id]);}));
+  const groove={
+    afropop:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},
+    soul:{kick:[0,2.5],snare:[1,3],hat:[1,3]},
+    amapiano:{kick:[0,2.75],snare:[2],hat:[.5,1.5,2.5,3,3.5]},
+    hiphop:{kick:[0,2.5],snare:[2],hat:[0,1,2,3]},
+    gospel:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},
+    acoustic:{kick:[0],snare:[2],hat:[1,3]}
+  }[config.genre] || {kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]};
+  for(let bar=0;bar<bars;bar++){
+    const chord=progression[bar%progression.length], root=48+keyOffset+chord.root;
+    const tones=chordNotes(root,chord.quality), start=bar*barLength;
+    // Chordal instruments: distinct patterns instead of identical repeated beeps.
+    if(players.piano){
+      const pattern=config.genre==='gospel'||config.genre==='soul'?[0,1.5,2.5,3]:[0,2];
+      pattern.forEach((step,index)=>tones.forEach((tone,i)=>scheduleSample(players.piano,root+tone+(i===2?12:0),start+step*beat,beat*1.05,.40)));
+    }
+    if(players.guitar){
+      const pattern=config.genre==='acoustic'?[0,1,2,3]:[0,1.5,2,3.5];
+      pattern.forEach((step,index)=>{
+        const order=index%2===0?[0,1,2]:[2,1,0];
+        order.forEach((toneIndex,pluck)=>scheduleSample(players.guitar,root+tones[toneIndex]+12,start+step*beat+pluck*.045,beat*.72,.52));
+      });
+    }
+    if(players.bass){
+      const steps=config.genre==='amapiano'?[0,1.5,2.75]:config.genre==='soul'?[0,1.5,2,3]:[0,2];
+      steps.forEach((step,index)=>scheduleSample(players.bass,root-12+(config.genre==='amapiano'&&index===1?7:0),start+step*beat,beat*.9,.82));
+    }
+    if(players.marimba){
+      [0,1,2,3].forEach(step=>scheduleSample(players.marimba,root+tones[(step+1)%3]+12,start+(step+.5)*beat,beat*.45,.45));
+    }
+    if(players.organ){
+      tones.forEach((tone,i)=>scheduleSample(players.organ,root+tone+12,start,barLength*.92,.22));
+    }
+    if(players.strings){
+      tones.forEach((tone,i)=>scheduleSample(players.strings,root+tone+12,start,barLength*.95,.20));
+    }
+    // Horns play a short melodic answer built from the selected chord tones.
+    const hornLine=[tones[0]+12,tones[1]+12,tones[2]+12,tones[1]+12,tones[0]+12,tones[2]+12,tones[1]+12,tones[0]+12];
+    if(players.saxophone){
+      hornLine.forEach((tone,i)=>scheduleSample(players.saxophone,root+tone,start+(i*.5+.25)*beat,beat*.42,.38));
+    }
+    if(players.trumpet){
+      [0,2,4,6].forEach((step,i)=>scheduleSample(players.trumpet,root+hornLine[step]+12,start+(step*.5+.5)*beat,beat*.38,.30));
+    }
+    if(players.drums){
+      groove.kick.forEach(step=>scheduleSample(players.drums,36,start+step*beat,.24,.78));
+      groove.snare.forEach(step=>scheduleSample(players.drums,38,start+step*beat,.20,.52));
+      groove.hat.forEach(step=>scheduleSample(players.drums,42,start+step*beat,.10,.28));
+    }
+  }
+}
 async function previewInstrument(name) {
   try {
-    const ctx = await unlockAudio();
-    const now = ctx.currentTime + 0.04;
-    const root = midiHz(60);
-    if (name === 'piano') {
-      [0, 4, 7].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.16, 1.05, 'triangle', 0.22));
-    } else if (name === 'guitar') {
-      [0, 7, 12, 7].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.13, 0.72, 'sawtooth', 0.10));
-    } else if (name === 'bass') {
-      [0, 0, 7].forEach((step, index) => addTone(ctx, ctx.destination, midiHz(40 + step), now + index * 0.25, 0.30, 'sine', 0.26));
-    } else if (name === 'marimba') {
-      [0, 4, 7, 12].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.19, 0.52, 'sine', 0.22));
-    } else if (name === 'custom') {
-      if (customInstrument) [0,4,7,12].forEach((n,i)=>playRecipeTone(ctx,ctx.destination,root*Math.pow(2,n/12),now+i*.17,.85,customInstrument,.17));
-      else { $('builderStatus').textContent='Build your custom instrument first, then select My sound.'; }
-    } else if (name === 'drums') {
-      for (let beat = 0; beat < 4; beat++) {
-        const at = now + beat * 0.24;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(110, at);
-        osc.frequency.exponentialRampToValueAtTime(38, at + 0.13);
-        gain.gain.setValueAtTime(0.48, at);
-        gain.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(at);
-        osc.stop(at + 0.16);
-      }
-    }
-  } catch (error) {
+    if(!GM_INSTRUMENTS[name]) return;
+    setStatus('Loading real '+name+' samples…');
+    const ctx=await unlockAudio(), player=await getSampledInstrument(ctx,GM_INSTRUMENTS[name]);
+    const now=ctx.currentTime+.08;
+    const notes=name==='drums'?[36,38,42,38,36,42]:name==='bass'?[40,40,47]:[60,64,67,72,67,64];
+    notes.forEach((note,i)=>scheduleSample(player,note,now+i*(name==='drums'?.28:.34),name==='drums'?.22:.72,.78));
+    setStatus('Playing sampled '+name+' instrument. These are recorded instrument samples, not oscillator beeps.');
+  } catch(error) {
     console.error(error);
-    setStatus('Tap the instrument again to enable sound in your browser.');
+    setStatus('Instrument preview failed: '+(error.message||'Check your internet connection and try again.'));
   }
 }
 
@@ -482,39 +559,20 @@ $('saveInstrumentBtn').addEventListener('click',()=>{
 renderSavedInstruments();
 
 
+
 async function previewSelectedStyle() {
   const button=$('previewStyleBtn');
   try {
-    button.disabled=true; button.textContent='Preparing preview…';
-    const ctx=await unlockAudio();
-    const bpm=Number($('bpm').value), beat=60/bpm, genre=$('genre').value;
+    button.disabled=true;button.textContent='Loading instruments…';
+    const bpm=Number($('bpm').value),duration=8*60/bpm;
     const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
     if(!Offline) throw new Error('Offline audio is not supported in this browser.');
-    const offline=new Offline(2,Math.ceil(8*beat*ctx.sampleRate),ctx.sampleRate);
-    const key=noteMap[$('key').value], progression=progressions[Number($('progression').value)]||progressions[0];
-    const groove={afropop:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},soul:{kick:[0,2.5],snare:[1,3],hat:[1,3]},amapiano:{kick:[0,2.75],snare:[2],hat:[.5,1.5,2.5,3,3.5]},hiphop:{kick:[0,2.5],snare:[2],hat:[0,1,2,3]},gospel:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},acoustic:{kick:[0],snare:[2],hat:[1,3]}}[genre];
-    for(let bar=0;bar<2;bar++){
-      const chord=progression[bar%progression.length], root=48+key+chord.root, tones=chord.quality==='min'?[0,3,7]:[0,4,7], at=bar*4*beat;
-      const styleGain=genre==='amapiano'?.18:genre==='hiphop'?.13:.10;
-      if(genre==='gospel'||genre==='soul'){
-        tones.forEach((n,i)=>addTone(offline,offline.destination,midiHz(root+n+12),at,beat*3.7,'triangle',styleGain*.55));
-        [0,2].forEach(n=>addTone(offline,offline.destination,midiHz(root-12+n),at+n*beat,beat*.8,'sine',.14));
-      } else if(genre==='acoustic'){
-        [0,1,2,3].forEach((n)=>tones.forEach((t,k)=>addTone(offline,offline.destination,midiHz(root+t+12),at+n*beat+k*.025,beat*.38,'triangle',.045)));
-      } else {
-        [0,2].forEach(n=>tones.forEach(t=>addTone(offline,offline.destination,midiHz(root+t+12),at+n*beat,beat*.75,'triangle',.06)));
-      }
-      groove.kick.forEach(n=>addDrumHit(offline,at+n*beat,'kick'));
-      groove.snare.forEach(n=>addDrumHit(offline,at+n*beat,'snare'));
-      groove.hat.forEach(n=>addDrumHit(offline,at+n*beat,'hat'));
-      if(genre==='amapiano') [0,1.5,2.75].forEach(n=>addTone(offline,offline.destination,midiHz(root-12),at+n*beat,beat*.55,'sine',.25));
-      else if(genre==='hiphop') [0,2.5].forEach(n=>addTone(offline,offline.destination,midiHz(root-12),at+n*beat,beat*.9,'sine',.20));
-      else [0,2].forEach(n=>addTone(offline,offline.destination,midiHz(root-12),at+n*beat,beat*.8,'sine',.15));
-    }
-    const demo=await offline.startRendering();
-    const source=ctx.createBufferSource(), gain=ctx.createGain();
-    source.buffer=demo;gain.gain.value=.85;source.connect(gain).connect(ctx.destination);source.start();
-    setStatus('Previewing '+$('genre').selectedOptions[0].text+'. Adjust the style, tempo or key and preview again.');
+    const ctx=new Offline(2,Math.ceil((duration+.3)*44100),44100);
+    await renderSampledBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected:['piano','guitar','bass','drums']});
+    const demo=await ctx.startRendering();
+    const live=await unlockAudio(),source=live.createBufferSource();
+    source.buffer=demo;source.connect(live.destination);source.start();
+    setStatus('Playing a sampled '+$('genre').selectedOptions[0].text+' arrangement preview.');
   } catch(error) {
     console.error(error);setStatus('Style preview failed: '+(error.message||'audio is unavailable.'));
   } finally {button.disabled=false;button.textContent='▶ Preview selected style';}
@@ -545,90 +603,28 @@ function addDrumHit(ctx, when, type) {
   }
 }
 
+
 $('generateBtn').addEventListener('click', async () => {
-  if (!vocalBuffer) {
-    setStatus('Record or upload your vocals first. You can tap Preview selected style to hear a demo without vocals.');
-    return;
-  }
-  const selected = [...document.querySelectorAll('.instrument input:checked')].map(input => input.value).filter(value => value !== 'custom' || Boolean(customInstrument));
-  if (!selected.length) {
-    setStatus('Choose at least one instrument before creating your backing track.');
-    return;
-  }
+  if(!vocalBuffer){setStatus('Record or upload your vocals first.');return;}
+  const selected=[...document.querySelectorAll('.instrument input:checked')].map(input=>input.value);
+  if(!selected.some(id=>GM_INSTRUMENTS[id])){setStatus('Choose at least one instrument.');return;}
+  const button=$('generateBtn');
   try {
-    stopAll();
-    setStatus('Creating your backing track on this device…');
-    const bpm = Number($('bpm').value);
-    const genre = $('genre') ? $('genre').value : 'afropop';
-    const groove = {afropop:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},soul:{kick:[0,2.5],snare:[1,3],hat:[1,3]},amapiano:{kick:[0,2.75],snare:[2],hat:[.5,1.5,2.5,3,3.5]},hiphop:{kick:[0,2.5],snare:[2],hat:[0,1,2,3]},gospel:{kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]},acoustic:{kick:[0],snare:[2],hat:[1,3]}}[genre] || {kick:[0,2],snare:[1,3],hat:[.5,1.5,2.5,3.5]};
-    const beat = 60 / bpm;
-    const barLength = beat * 4;
-    const bars = Math.ceil(vocalBuffer.duration / barLength);
-    const length = Math.ceil((bars * barLength + 0.2) * 44100);
-    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    if (!Offline) throw new Error('Offline audio is not supported in this browser.');
-    const offline = new Offline(2, length, 44100);
-    const keyOffset = noteMap[$('key').value];
-    const progression = progressions[Number($('progression').value)] || progressions[0];
-    const chordTones = quality => quality === 'min' ? [0, 3, 7] : [0, 4, 7];
-
-    for (let barIndex = 0; barIndex < bars; barIndex++) {
-      const chord = progression[barIndex % progression.length];
-      const start = barIndex * barLength;
-      const chordRoot = 48 + keyOffset + chord.root;
-      const tones = chordTones(chord.quality);
-
-      if (selected.includes('piano')) {
-        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
-          const at = start + beatIndex * beat;
-          tones.forEach((tone, index) => {
-            addTone(offline, offline.destination, midiHz(chordRoot + tone + (index === 2 ? 12 : 0)), at, beat * 0.82, 'triangle', 0.055);
-          });
-        }
-      }
-      if (selected.includes('guitar')) {
-        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
-          const at = start + beatIndex * beat;
-          const strum = beatIndex % 2 === 0 ? [0, 1, 2] : [2, 1, 0];
-          strum.forEach((toneIndex, strumIndex) => {
-            addTone(offline, offline.destination, midiHz(chordRoot + tones[toneIndex] + 12), at + strumIndex * 0.025, beat * 0.42, 'triangle', 0.025);
-          });
-        }
-      }
-      if (selected.includes('bass')) {
-        const bassSteps = genre === 'amapiano' ? [0, 1.5, 2.75] : genre === 'soul' ? [0, 1.5, 2, 3] : genre === 'gospel' ? [0, 2, 3] : genre === 'acoustic' ? [0, 2] : genre === 'hiphop' ? [0, 2.5] : [0, 2];
-        bassSteps.forEach((step, index) => {
-          const note = genre === 'amapiano' && index === 1 ? chordRoot - 5 : chordRoot - 12;
-          addTone(offline, offline.destination, midiHz(note), start + step * beat, beat * (genre === 'amapiano' ? 0.52 : 0.82), 'sine', genre === 'amapiano' ? 0.25 : 0.19);
-        });
-      }
-      if (selected.includes('custom') && customInstrument) {
-        const customNotes = customInstrument.family === 'bass' ? [chordRoot - 12, chordRoot - 5, chordRoot - 12, chordRoot + 2] :
-          customInstrument.family === 'drum' ? [chordRoot - 24, chordRoot - 24, chordRoot - 24, chordRoot - 24] :
-          [chordRoot, chordRoot + tones[1], chordRoot + tones[2] + 12, chordRoot + 12];
-        customNotes.forEach((note, index) => playRecipeTone(offline, offline.destination, midiHz(note), start + index * beat, beat * .72, customInstrument, customInstrument.family === 'bass' ? .22 : .12));
-      }
-      if (selected.includes('marimba')) {
-        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
-          const tone = tones[beatIndex % tones.length] + 12;
-          addTone(offline, offline.destination, midiHz(chordRoot + tone), start + beatIndex * beat + beat * 0.5, beat * 0.32, 'sine', 0.075);
-        }
-      }
-      if (selected.includes('drums')) {
-        groove.kick.forEach(step => addDrumHit(offline, start + step * beat, 'kick'));
-        groove.snare.forEach(step => addDrumHit(offline, start + step * beat, 'snare'));
-        groove.hat.forEach(step => addDrumHit(offline, start + step * beat, 'hat'));
-      }
-    }
-
-    backingBuffer = await offline.startRendering();
-    $('exportBtn').disabled = false;
-    $('playBtn').disabled = false;
-    setStatus('Backing track created! Press Play mix to hear your voice with the instruments, or Export WAV to save it.');
-  } catch (error) {
-    console.error(error);
-    setStatus('The backing track could not be created. Try a shorter recording and fewer instruments.');
-  }
+    button.disabled=true;button.textContent='Building your arrangement…';
+    $('exportBtn').disabled=true;$('playBtn').disabled=true;backingBuffer=null;
+    setStatus('Loading sampled instruments and arranging your '+$('genre').selectedOptions[0].text+' backing track…');
+    const bpm=Number($('bpm').value),duration=vocalBuffer.duration;
+    const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    if(!Offline)throw new Error('Offline audio processing is not supported by this browser.');
+    const ctx=new Offline(2,Math.ceil((duration+.5)*vocalBuffer.sampleRate),vocalBuffer.sampleRate);
+    await renderSampledBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected});
+    backingBuffer=await ctx.startRendering();
+    $('exportBtn').disabled=false;$('playBtn').disabled=false;
+    setStatus('Your sampled backing arrangement is ready. Press Play mix to hear it with your vocal, or Export WAV to save the song.');
+  } catch(error) {
+    console.error(error);backingBuffer=null;
+    setStatus('Music generation failed: '+(error.message||'Please check your connection and try again.'));
+  } finally {button.disabled=false;button.textContent='✦ Create my backing track';}
 });
 
 $('playBtn').addEventListener('click', async () => {
