@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171717">
+  <meta name="description" content="IZWI JAM — Your voice. Your sound. A free music studio for singers and songwriters.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <title>IZWI JAM — Your voice. Your sound.</title>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="IZWI JAM home"><span class="brand-mark">♫</span><span>IZWI <b>JAM</b></span></a>
+    <span class="free-tag">FREE MUSIC STUDIO</span>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="eyebrow">MAKE YOUR VOICE HEARD</div>
+      <h1>Your voice.<br><span>Your sound.</span></h1>
+      <p>Bring your vocals. Choose your instruments. Build your own backing track.</p>
+      <div class="hero-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </section>
+
+    <section class="panel">
+      <div class="section-head"><div><span class="step">01</span><h2>Bring your voice</h2></div><span class="hint">Upload or record</span></div>
+      <label class="upload" for="audioFile"><span class="upload-icon">↑</span><span><b>Choose an audio file</b><small>MP3, WAV, M4A or OGG · up to 35 MB</small></span></label>
+      <input id="audioFile" type="file" accept="audio/*" hidden>
+      <div class="record-row"><button id="recordBtn" class="button secondary" type="button">● Record vocals</button><span id="recordStatus" class="hint" aria-live="polite">Microphone ready when you are</span></div>
+      <div id="fileInfo" class="file-info" hidden></div>
+      <audio id="vocalAudio" controls hidden></audio>
+    </section>
+
+    <section class="panel">
+      <div class="section-head"><div><span class="step">02</span><h2>Choose your sound</h2></div><span class="hint">Pick your instruments</span></div>
+      <div class="instrument-grid">
+        <label class="instrument selected"><input type="checkbox" value="piano" checked><span>🎹</span><b>Piano</b></label>
+        <label class="instrument selected"><input type="checkbox" value="guitar" checked><span>🎸</span><b>Guitar</b></label>
+        <label class="instrument"><input type="checkbox" value="bass"><span>🎸</span><b>Bass</b></label>
+        <label class="instrument"><input type="checkbox" value="drums"><span>🥁</span><b>Drums</b></label>
+        <label class="instrument"><input type="checkbox" value="marimba"><span>🪇</span><b>Marimba</b></label>
+      </div>
+      <div class="settings-grid">
+        <label>Tempo <strong><output id="bpmOut">90</output> BPM</strong><input id="bpm" type="range" min="50" max="180" value="90"></label>
+        <label>Key<select id="key"><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option><option>A</option><option>B</option></select></label>
+        <label class="wide">Chord progression<select id="progression"><option value="0">C – G – Am – F (bright)</option><option value="1">C – Am – F – G (pop)</option><option value="2">Am – F – C – G (emotional)</option><option value="3">G – D – Em – C (warm)</option></select></label>
+      </div>
+      <button id="generateBtn" class="button primary" type="button">✦ Create my backing track</button>
+      <p class="disclaimer">Starter sounds are generated on your device. They are simple synthesized demo instruments, not studio recordings.</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-head"><div><span class="step">03</span><h2>Mix your song</h2></div><span class="hint">Balance the sound</span></div>
+      <div class="mix-row"><label for="voiceLevel">Your voice</label><input id="voiceLevel" type="range" min="0" max="100" value="90"><output id="voiceOut">90%</output></div>
+      <div class="mix-row"><label for="backLevel">Backing track</label><input id="backLevel" type="range" min="0" max="100" value="65"><output id="backOut">65%</output></div>
+      <div class="actions"><button id="playBtn" class="button primary" type="button" disabled>▶ Play mix</button><button id="stopBtn" class="button secondary" type="button">■ Stop</button><button id="exportBtn" class="button secondary" type="button" disabled>↓ Export WAV</button></div>
+      <p id="mixStatus" class="hint" aria-live="polite">Add a vocal file and create a backing track to begin.</p>
+    </section>
+    <footer><b>IZWI JAM</b> · Your voice. Your sound. <span>Made for the next generation of sound.</span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
