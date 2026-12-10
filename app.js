@@ -1229,3 +1229,15 @@ function updateAceGenerateAvailability(){
   if(aceConnected&&needsBase&&!hasBase)$('aceConnectionStatus').textContent='Connected · this task requires acestep-v15-base';
 }
 $('aceTaskType').addEventListener('change',updateAceGenerateAvailability);
+
+async function combineBackingLayers(existingBuffer,newLayer){
+  const sampleRate=existingBuffer.sampleRate;
+  const length=Math.ceil(Math.max(existingBuffer.duration,newLayer.duration)*sampleRate);
+  const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  const offline=new Offline(2,length,sampleRate);
+  [existingBuffer,newLayer].forEach(buffer=>{
+    const source=offline.createBufferSource(),gain=offline.createGain();
+    source.buffer=buffer;gain.gain.value=.72;source.connect(gain).connect(offline.destination);source.start();
+  });
+  return normalizeBackingBuffer(await offline.startRendering(),.88);
+}
