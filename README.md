@@ -7,7 +7,8 @@ IZWI JAM is a free, Android-first AI recording studio. The approved visual desig
 - Two-track project workspace: vocal and generated backing.
 - Waveform displays for both tracks.
 - Non-destructive start/end trim, fade-in, fade-out, track mute, stereo pan and independent vocal/backing volume.
-- Local vocal peak normalisation, playback and stereo WAV mixdown.\n- Master-bus compressor profiles (balanced, warm, loud) and final peak normalisation. This is conventional local DSP, not neural AI mastering.
+- Local vocal peak normalisation, playback and stereo WAV mixdown.
+- Master-bus compressor profiles (balanced, warm, loud) and final peak normalisation. This is conventional local DSP, not neural AI mastering.
 - Local IndexedDB song library.
 - Starter isiXhosa / isiZulu music vocabulary and browser speech recognition where supported.
 - PWA installation and cache refresh.
