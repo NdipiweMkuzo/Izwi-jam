@@ -2,9 +2,17 @@ const $ = id => document.getElementById(id);
 
 let vocalBuffer = null;
 let backingBuffer = null;
+let aceGeneratedBuffer = null;
+let aceGeneratedUrl = null;
+let aceConnected = false;
+let aceLoadedModels = [];
 let vocalUrl = null;
 let audioCtx = null;
 let backingSource = null;
+let vocalPlaybackSource = null;
+let vocalPlaybackGain = null;
+let trimStartSeconds = 0;
+let trimEndSeconds = 0;
 let backingPlaybackGain = null;
 let micStream = null;
 let recorder = null;
@@ -89,11 +97,12 @@ async function loadAudioFile(file) {
     $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
     vocalBuffer = decoded;
     backingBuffer = null;
-    $('exportBtn').disabled = true;
+    trimStartSeconds = 0; trimEndSeconds = decoded.duration;
+    initialiseEditor(decoded.duration);
+    $('exportBtn').disabled = false;
     $('playBtn').disabled = false;
+    updateAceGenerateAvailability();
     $('fileInfo').hidden = false;
-    $('analyseBtn').disabled = false;
-    $('enhanceBtn').disabled = false;
     $('analyseBtn').disabled = false;
     $('enhanceBtn').disabled = false;
     $('fileInfo').textContent = file.name + ' · ' + durationText(decoded.duration);
@@ -791,7 +800,7 @@ $('generateBtn').addEventListener('click', async () => {
   } catch(error) {
     console.error(error);backingBuffer=null;
     setStatus('AI music generation failed: '+(error.message||'Please check your connection and try again.'));
-  } finally {button.disabled=false;button.textContent='✦ Generate AI backing track';}
+  } finally {button.disabled=false;button.textContent='✦ CREATE BACKING SKETCH';}
 });
 
 $('playBtn').addEventListener('click', async () => {
@@ -802,21 +811,26 @@ $('playBtn').addEventListener('click', async () => {
   try {
     stopAll();
     const ctx = await unlockAudio();
-    $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
-    $('vocalAudio').currentTime = 0;
-    await $('vocalAudio').play();
-    if (backingBuffer) {
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      source.buffer = backingBuffer;
-      gain.gain.value = Number($('backLevel').value) / 100;
-      source.connect(gain).connect(ctx.destination);
-      source.start();
-      backingSource = source;
-      backingPlaybackGain = gain;
-      backingSource.onended = () => { backingSource = null; backingPlaybackGain = null; };
+    const start=trimStartSeconds,end=trimEndSeconds,duration=Math.max(.05,end-start);
+    const fadeIn=Math.min(Number($('fadeIn').value),duration/2),fadeOut=Math.min(Number($('fadeOut').value),duration/2);
+    const scheduleGain=(gain,level)=>{
+      const now=ctx.currentTime;gain.gain.setValueAtTime(0,now);
+      if(fadeIn>0){gain.gain.linearRampToValueAtTime(level,now+fadeIn);}else{gain.gain.setValueAtTime(level,now);}
+      if(fadeOut>0){gain.gain.setValueAtTime(level,now+Math.max(fadeIn,duration-fadeOut));gain.gain.linearRampToValueAtTime(0,now+duration);}
+    };
+    if(!$('muteVoice').checked){
+      const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createStereoPanner();
+      source.buffer=vocalBuffer;pan.pan.value=Number($('voicePan').value)/100;scheduleGain(gain,Number($('voiceLevel').value)/100);
+      source.connect(gain).connect(pan).connect(ctx.destination);source.start(0,start,duration);
+      vocalPlaybackSource=source;vocalPlaybackGain=gain;source.onended=()=>{vocalPlaybackSource=null;vocalPlaybackGain=null;};
     }
-    setStatus(backingBuffer ? 'Playing your vocal and backing track together.' : 'Playing your vocal recording. Create a backing track to add instruments.');
+    if(backingBuffer&&!$('muteBacking').checked){
+      const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createStereoPanner();
+      source.buffer=backingBuffer;pan.pan.value=Number($('backPan').value)/100;scheduleGain(gain,Number($('backLevel').value)/100);
+      source.connect(gain).connect(pan).connect(ctx.destination);source.start(0,start,Math.min(duration,Math.max(0,backingBuffer.duration-start)));
+      backingSource=source;backingPlaybackGain=gain;source.onended=()=>{backingSource=null;backingPlaybackGain=null;};
+    }
+    setStatus(backingBuffer ? 'Playing your edited vocal and backing tracks.' : 'Playing your edited vocal track. Generate a backing track to add instruments.');
   } catch (error) {
     console.error(error);
     setStatus('Playback could not start. Tap Play mix again to enable audio.');
@@ -866,23 +880,31 @@ function wavBlob(buffer) {
 }
 
 $('exportBtn').addEventListener('click', async () => {
-  if (!vocalBuffer || !backingBuffer) return;
+  if (!vocalBuffer) return;
   try {
     setStatus('Mixing your song and preparing the WAV file…');
-    const length = Math.max(vocalBuffer.length, backingBuffer.length);
-    const offline = new OfflineAudioContext(2, length, vocalBuffer.sampleRate);
-    const vocalSource = offline.createBufferSource();
-    const backingTrackSource = offline.createBufferSource();
-    const vocalGain = offline.createGain();
-    const backingGain = offline.createGain();
-    vocalSource.buffer = vocalBuffer;
-    backingTrackSource.buffer = backingBuffer;
-    vocalGain.gain.value = Number($('voiceLevel').value) / 100;
-    backingGain.gain.value = Number($('backLevel').value) / 100;
-    vocalSource.connect(vocalGain).connect(offline.destination);
-    backingTrackSource.connect(backingGain).connect(offline.destination);
-    vocalSource.start();
-    backingTrackSource.start();
+    const start=trimStartSeconds,end=trimEndSeconds,duration=Math.max(.05,end-start);
+    const frames=Math.ceil(duration*vocalBuffer.sampleRate);
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if(!Offline)throw new Error('Offline audio export is not supported in this browser.');
+    const offline = new Offline(2, frames, vocalBuffer.sampleRate);
+    const master=offline.createDynamicsCompressor();
+    const preset=$('masterPreset').value;
+    master.threshold.value=preset==='loud'?-14:preset==='warm'?-9:-6;
+    master.knee.value=preset==='loud'?8:12;master.ratio.value=preset==='loud'?5:preset==='warm'?2:2.5;master.attack.value=.004;master.release.value=.2;master.connect(offline.destination);
+    const fadeIn=Math.min(Number($('fadeIn').value),duration/2),fadeOut=Math.min(Number($('fadeOut').value),duration/2);
+    const makeTrack=(buffer,level,panValue,muted)=>{
+      if(!buffer||muted||start>=buffer.duration)return;
+      const source=offline.createBufferSource(),gain=offline.createGain(),pan=offline.createStereoPanner();
+      source.buffer=buffer;pan.pan.value=panValue/100;
+      const actualLevel=level/100,available=Math.min(duration,buffer.duration-start);
+      gain.gain.setValueAtTime(0,0);
+      if(fadeIn>0)gain.gain.linearRampToValueAtTime(actualLevel,Math.min(fadeIn,available));else gain.gain.setValueAtTime(actualLevel,0);
+      if(fadeOut>0&&available>fadeOut){gain.gain.setValueAtTime(actualLevel,available-fadeOut);gain.gain.linearRampToValueAtTime(0,available);}
+      source.connect(gain).connect(pan).connect(master);source.start(0,start,available);
+    };
+    makeTrack(vocalBuffer,Number($('voiceLevel').value),Number($('voicePan').value),$('muteVoice').checked);
+    makeTrack(backingBuffer,Number($('backLevel').value),Number($('backPan').value),$('muteBacking').checked);
     const mixed = await offline.startRendering();
     const blob = wavBlob(mixed);
     try { await saveSongToLibrary(blob); } catch (libraryError) { console.warn('Could not save to local library', libraryError); }
@@ -1008,3 +1030,202 @@ $('speechToTextBtn')?.addEventListener('click',()=>{
   try{izwiRecognition.start();}catch(error){$('analysisStatus').textContent='Could not start speech recognition: '+error.message;}
 });
 $('stopSpeechBtn')?.addEventListener('click',()=>{if(izwiRecognition)izwiRecognition.stop();});
+
+
+// ===== IZWI JAM mobile multitrack editor =====
+function initialiseEditor(duration){
+  trimStartSeconds=0;trimEndSeconds=duration;
+  const start=$('trimStart'),end=$('trimEnd');
+  start.max=String(duration);end.max=String(duration);
+  start.value='0';end.value=String(duration);
+  $('fadeIn').max=String(Math.min(8,duration/2));$('fadeOut').max=String(Math.min(8,duration/2));
+  $('fadeIn').value='0';$('fadeOut').value='0';
+  $('timelineDuration').textContent=durationText(duration);
+  $('vocalTrackTime').textContent=durationText(duration);
+  $('backingTrackTime').textContent='Waiting for AI backing';
+  $('resetTrimBtn').disabled=false;$('normaliseBtn').disabled=false;
+  updateEditorReadouts();drawWaveform($('vocalWaveform'),vocalBuffer);
+  drawWaveform($('backingWaveform'),null);
+}
+function updateEditorReadouts(){
+  $('trimStartOut').textContent=durationText(trimStartSeconds);
+  $('trimEndOut').textContent=durationText(trimEndSeconds);
+  $('fadeInOut').textContent=Number($('fadeIn').value).toFixed(1)+'s';
+  $('fadeOutOut').textContent=Number($('fadeOut').value).toFixed(1)+'s';
+  $('trimStart').value=String(trimStartSeconds);$('trimEnd').value=String(trimEndSeconds);
+}
+function drawWaveform(canvas,buffer){
+  if(!canvas)return;
+  const ratio=window.devicePixelRatio||1,width=Math.max(300,canvas.clientWidth||300),height=76;
+  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+  const ctx=canvas.getContext('2d');ctx.scale(ratio,ratio);ctx.clearRect(0,0,width,height);
+  ctx.fillStyle='#0a111b';ctx.fillRect(0,0,width,height);
+  ctx.strokeStyle='#344155';ctx.beginPath();ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();
+  if(!buffer){ctx.fillStyle='#78869a';ctx.font='11px sans-serif';ctx.fillText('No backing track generated yet',12,42);return;}
+  const data=buffer.getChannelData(0),step=Math.max(1,Math.floor(data.length/width)),middle=height/2;
+  ctx.fillStyle=canvas.id==='vocalWaveform'?'#ffd83d':'#00d28a';
+  for(let x=0;x<width;x++){let peak=0;for(let i=0;i<step;i++){const value=Math.abs(data[x*step+i]||0);if(value>peak)peak=value;}const bar=Math.max(1,peak*middle*.9);ctx.fillRect(x,middle-bar,1.2,bar*2);}
+}
+$('trimStart').addEventListener('input',()=>{
+  const value=Number($('trimStart').value);
+  trimStartSeconds=Math.min(value,Math.max(0,trimEndSeconds-.25));
+  updateEditorReadouts();
+});
+$('trimEnd').addEventListener('input',()=>{
+  const value=Number($('trimEnd').value);
+  trimEndSeconds=Math.max(value,trimStartSeconds+.25);
+  updateEditorReadouts();
+});
+['fadeIn','fadeOut'].forEach(id=>$(id).addEventListener('input',updateEditorReadouts));
+$('resetTrimBtn').addEventListener('click',()=>{
+  if(!vocalBuffer)return;
+  trimStartSeconds=0;trimEndSeconds=vocalBuffer.duration;
+  $('fadeIn').value='0';$('fadeOut').value='0';
+  $('muteVoice').checked=false;$('muteBacking').checked=false;
+  $('voicePan').value='0';$('backPan').value='0';
+  updateEditorReadouts();setStatus('Track edits reset.');
+});
+$('normaliseBtn').addEventListener('click',()=>{
+  if(!vocalBuffer)return;
+  const data=vocalBuffer.getChannelData(0);let peak=0;
+  for(let i=0;i<data.length;i++)peak=Math.max(peak,Math.abs(data[i]));
+  if(peak<.00001){setStatus('This vocal is silent or too quiet to normalise.');return;}
+  const factor=Math.min(4,.92/peak);
+  const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  const offline=new Offline(vocalBuffer.numberOfChannels,vocalBuffer.length,vocalBuffer.sampleRate);
+  const source=offline.createBufferSource(),gain=offline.createGain();source.buffer=vocalBuffer;gain.gain.value=factor;
+  source.connect(gain).connect(offline.destination);source.start();
+  offline.startRendering().then(buffer=>{vocalBuffer=buffer;drawWaveform($('vocalWaveform'),vocalBuffer);$('analysisStatus').textContent='Vocal peak normalised locally. Review the level; this is not AI restoration.';setStatus('Vocal normalisation applied.');}).catch(error=>setStatus('Normalisation failed: '+error.message));
+});
+window.addEventListener('resize',()=>{if(vocalBuffer)drawWaveform($('vocalWaveform'),vocalBuffer);if(backingBuffer)drawWaveform($('backingWaveform'),backingBuffer);});
+
+
+// ===== ACE-Step remote AI producer integration =====
+// Connects to the documented ACE-Step REST API; the model itself runs on a remote GPU server.
+function aceBase(){return $('aceServerUrl').value.trim().replace(/\/+$/,'');}
+function aceHeaders(json=false){const headers={};if(json)headers['Content-Type']='application/json';const key=$('aceApiKey').value.trim();if(key)headers.Authorization='Bearer '+key;return headers;}
+async function aceRequest(path,options={}){
+  const base=aceBase();if(!base)throw new Error('Enter your ACE-Step server URL first.');
+  const response=await fetch(base+path,{...options,headers:{...aceHeaders(false),...(options.headers||{})}});
+  if(!response.ok)throw new Error('AI server returned HTTP '+response.status+'. Check the server address, API key and server logs.');
+  return response;
+}
+$('aceConnectBtn').addEventListener('click',async()=>{
+  const button=$('aceConnectBtn'),status=$('aceConnectionStatus');
+  button.disabled=true;status.textContent='Checking AI server…';status.classList.remove('connected');
+  try{
+    const response=await aceRequest('/health');
+    const data=await response.json();
+    if(data.error)throw new Error(data.error);
+    const modelsResponse=await aceRequest('/v1/models');
+    const modelsPayload=await modelsResponse.json();
+    aceLoadedModels=(modelsPayload.data?.models||[]).map(model=>String(model.name||'').toLowerCase()).filter(Boolean);
+    aceConnected=aceLoadedModels.length>0;
+    if(!aceConnected){
+      status.textContent='Server online · no loaded music model found';
+      status.classList.remove('connected');
+      setStatus('The AI server is reachable, but no loaded music model was reported. Load a model on the server.');
+    }else{
+      status.textContent='Connected · '+aceLoadedModels.join(', ');
+      status.classList.add('connected');
+      updateAceGenerateAvailability();
+      setStatus('ACE-Step server connected. Complete, Lego and Extract require the Base model; Cover and Repaint work with other supported models.');
+    }
+  }catch(error){aceConnected=false;aceLoadedModels=[];$('aceGenerateBtn').disabled=true;status.textContent=error.message;setStatus('AI connection failed: '+error.message);}
+  finally{button.disabled=false;}
+});
+$('aceServerUrl').addEventListener('input',()=>{aceConnected=false;aceLoadedModels=[];$('aceGenerateBtn').disabled=true;$('aceConnectionStatus').textContent='Connection not tested';$('aceConnectionStatus').classList.remove('connected');});
+$('aceApiKey').addEventListener('input',()=>{aceConnected=false;aceLoadedModels=[];$('aceGenerateBtn').disabled=true;$('aceConnectionStatus').textContent='Connection not tested';$('aceConnectionStatus').classList.remove('connected');});
+async function generateWithAceStep(){
+  if(!vocalBuffer)throw new Error('Record or upload your vocal first.');
+  if(!aceBase())throw new Error('Connect an ACE-Step server first.');
+  const task=$('aceTaskType').value;
+  const layers=[...$('aceLayers').selectedOptions].map(option=>option.value);
+  const target=$('aceTrackName').value;
+  if(task==='complete'&&!layers.length)throw new Error('Select at least one accompaniment layer.');
+  const prompt=$('acePrompt').value.trim()||'Create a musical accompaniment around the uploaded lead vocal. Keep the original lead vocal and do not add a new lead singer.';
+  let instruction=prompt;
+  if(task==='complete')instruction='Complete the input vocal track with '+layers.join(', ')+'. Generate instrumental accompaniment only; preserve and support the original lead vocal. '+prompt;
+  if(task==='lego')instruction='Generate the '+target+' track based on the uploaded audio context: '+prompt;
+  if(task==='extract')instruction='Extract and isolate the '+target+' track from the uploaded audio.';
+  if(task==='repaint')instruction='Regenerate the selected section of the uploaded audio while preserving the rest of the song: '+prompt;
+  if(task==='cover')instruction='Restyle the uploaded recording while preserving its musical structure: '+prompt;
+  const form=new FormData();
+  form.append('task_type',task);
+  form.append('src_audio',wavBlob(vocalBuffer),'izwi-jam-source.wav');
+  form.append('instruction',instruction);
+  if(task==='complete')form.append('complete_track_classes',JSON.stringify(layers));
+  if(task==='lego'||task==='extract')form.append('track_name',target);
+  form.append('caption',prompt);
+  form.append('audio_format','wav');
+  form.append('bpm',String(Number($('bpm').value)));
+  form.append('key_scale',$('key').value+' Major');
+  form.append('thinking','false');
+  form.append('inference_steps','8');
+  if(task==='repaint'){
+    const repaintStart=Math.max(0,Number($('aceRepaintStart').value)||0);
+    const repaintEnd=Number($('aceRepaintEnd').value);
+    if(repaintEnd!==-1&&repaintEnd<=repaintStart)throw new Error('Section end must be after section start, or use -1 for the end of the song.');
+    form.append('repainting_start',String(repaintStart));
+    form.append('repainting_end',String(repaintEnd));
+  }
+  if(task==='cover')form.append('audio_cover_strength','0.85');
+  setStatus('Uploading your vocal securely to the connected AI server…');
+  const submitted=await aceRequest('/release_task',{method:'POST',body:form});
+  const payload=await submitted.json();
+  if(payload.error)throw new Error(payload.error);
+  const taskId=payload.data?.task_id;
+  if(!taskId)throw new Error('AI server did not return a task ID.');
+  let completed=null;
+  for(let attempt=0;attempt<180;attempt++){
+    await new Promise(resolve=>setTimeout(resolve,3000));
+    const response=await aceRequest('/query_result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task_id_list:[taskId]})});
+    const result=await response.json();
+    if(result.error)throw new Error(result.error);
+    const job=result.data?.[0];
+    if(!job)continue;
+    if(job.status===2)throw new Error(job.error||'The AI server could not complete this generation.');
+    if(job.status===1){
+      let parsed=job.result;
+      if(typeof parsed==='string'){try{parsed=JSON.parse(parsed);}catch(_){throw new Error('AI result could not be read.');}}
+      completed=Array.isArray(parsed)?parsed[0]:parsed;
+      break;
+    }
+    setStatus('AI producer is arranging your track… '+Math.min(99,Math.round((attempt+1)/180*100))+'%');
+  }
+  if(!completed?.file)throw new Error('AI generation timed out. The server may still be processing; please try again later.');
+  setStatus('Downloading your AI-produced track…');
+  const audioResponse=await aceRequest(completed.file.startsWith('http')?new URL(completed.file).pathname+new URL(completed.file).search:completed.file);
+  const blob=await audioResponse.blob();
+  const ctx=await unlockAudio();
+  aceGeneratedBuffer=await ctx.decodeAudioData(await blob.arrayBuffer());
+  if(aceGeneratedUrl)URL.revokeObjectURL(aceGeneratedUrl);
+  aceGeneratedUrl=URL.createObjectURL(blob);
+  $('aceResultAudio').src=aceGeneratedUrl;
+  $('aceDownloadLink').href=aceGeneratedUrl;
+  $('aceResultPanel').hidden=false;
+  if(task==='complete'||task==='lego'||task==='extract'){
+    backingBuffer=aceGeneratedBuffer;
+    drawWaveform($('backingWaveform'),backingBuffer);
+    $('backingTrackTime').textContent=durationText(backingBuffer.duration);
+    $('playBtn').disabled=false;$('exportBtn').disabled=false;
+  }
+  try{await saveSongToLibrary(blob);}catch(error){console.warn('Could not save AI production to song library',error);}
+  setStatus(task==='complete'?'AI accompaniment generated and loaded as your backing track. Play it with your original vocal or export the mix.':task==='lego'?'AI instrument layer generated and loaded as your backing track.':task==='extract'?'AI stem extracted and loaded as your backing track.':'AI-produced version is ready to listen to and download.');
+}
+$('aceGenerateBtn').addEventListener('click',async()=>{
+  const button=$('aceGenerateBtn');button.disabled=true;button.textContent='AI PRODUCER IS WORKING…';
+  try{await generateWithAceStep();}
+  catch(error){console.error(error);setStatus('AI producer could not finish: '+(error.message||'Unknown error'));}
+  finally{button.disabled=false;button.textContent='✦ GENERATE WITH AI PRODUCER';}
+});
+
+function updateAceGenerateAvailability(){
+  const task=$('aceTaskType').value;
+  const needsBase=['complete','lego','extract'].includes(task);
+  const hasBase=aceLoadedModels.some(name=>name.includes('base'));
+  const allowed=aceConnected&&(!needsBase||hasBase);
+  $('aceGenerateBtn').disabled=!allowed||!vocalBuffer;
+  if(aceConnected&&needsBase&&!hasBase)$('aceConnectionStatus').textContent='Connected · this task requires acestep-v15-base';
+}
+$('aceTaskType').addEventListener('change',updateAceGenerateAvailability);
