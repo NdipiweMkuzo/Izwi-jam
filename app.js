@@ -163,8 +163,7 @@ async function getSampledInstrument(ctx, name) {
   if(!contextCache){contextCache=new Map();soundfontCache.set(ctx,contextCache);}
   if(contextCache.has(name)) return contextCache.get(name);
   const factory=window.Soundfont.instrument || window.Soundfont;
-  const notes=[36,40,43,47,48,52,55,59,60,64,67,71,72,76,79,83,84,88];
-  const pending=factory(ctx,name,{soundfont:'FluidR3_GM',format:'mp3',notes,destination:ctx.destination});
+  const pending=factory(ctx,name,{soundfont:'FluidR3_GM',format:'mp3',destination:ctx.destination});
   contextCache.set(name,pending);
   try { const instrument=await pending; contextCache.set(name,instrument); return instrument; }
   catch(error){contextCache.delete(name);throw error;}
@@ -173,7 +172,7 @@ const SAMPLE_NOTE_SET=[36,40,43,47,48,52,55,59,60,64,67,71,72,76,79,83,84,88];
 function chordNotes(chordRoot, quality) { return quality==='min'?[0,3,7]:[0,4,7]; }
 function scheduleSample(player,note,when,duration,gain=.7) {
   const safeNote=Math.max(28,Math.min(92,Math.round(note)));
-  player.play(safeNote,when,duration,{gain});
+  player.play(safeNote,when,{duration,gain,release:0.12});
 }
 async function renderSampledBacking(ctx,durationSeconds,config) {
   const bpm=config.bpm, beat=60/bpm, barLength=beat*4;
