@@ -73,7 +73,7 @@
         <p id="builderStatus" class="hint" aria-live="polite">Build and preview a custom tone recipe. This is sound design, not a neural AI instrument model.</p>
         <div id="savedInstrumentList" class="saved-instruments" aria-live="polite"></div>
       </div>
-      <div class="ai-banner"><div class="ai-badge">AI</div><div><b>AI Arrangement Studio</b><p>Generate original multi-instrument parts with a pretrained music model, guided by your selected chords and tempo. First use downloads the model to your browser.</p></div></div>
+      <div class="ai-banner"><div class="ai-badge">AI</div><div><b>AI Arrangement Studio</b><p>Generate an original multi-instrument backing arrangement with a pretrained music model. Your vocal remains unchanged; the first version follows your selected chords, key and tempo. Automatic vocal melody and chord recognition is a later upgrade.</p></div></div>
       <div class="settings-grid" id="settings">
         <label class="wide">Music style<select id="genre">
           <option value="afropop">Afro-pop / contemporary African pop</option>
@@ -89,8 +89,8 @@
         <label>Key<select id="key"><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option><option>A</option><option>B</option></select></label>
         <label class="wide">Chord progression<select id="progression"><option value="0">C – G – Am – F (bright)</option><option value="1">C – Am – F – G (pop)</option><option value="2">Am – F – C – G (emotional)</option><option value="3">G – D – Em – C (warm)</option></select></label>
       </div>
-      <div class="builder-actions"><button id="previewStyleBtn" class="button secondary" type="button">▶ Preview selected style</button><button id="generateBtn" class="button primary" type="button">✦ Generate AI backing track</button></div>
-      <p class="disclaimer">IZWI JAM uses sampled instrument recordings from a free General MIDI sound bank. The first load needs an internet connection; samples are cached by your browser.</p>
+      <div class="builder-actions"><button id="previewStyleBtn" class="button secondary" type="button">▶ Preview AI style</button><button id="generateBtn" class="button primary" type="button">✦ Generate AI backing track</button></div>
+      <p class="disclaimer">AI arrangement is generated from your chord, key and tempo settings and then mixed with your original vocal. It does not yet transcribe the vocal melody or automatically detect its chords. Sampled General MIDI instruments are used for playback; the first load requires internet.</p>
     </section>
 
     <section class="panel" id="mix">
