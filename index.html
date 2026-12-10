@@ -16,7 +16,7 @@
     <button class="menu-button" type="button" aria-label="Open studio navigation" onclick="document.getElementById('studioNav').classList.toggle('nav-open')">☰</button>
   </header>
   <nav class="studio-nav" id="studioNav" aria-label="Main navigation">
-    <a href="#home">Studio</a><a href="#create">Instruments</a><a href="#editor">Edit Tracks</a><a href="#language">isiXhosa &amp; isiZulu</a><a href="#mix">My Song</a>
+    <a href="#home">Studio</a><a href="#aiProducer">AI Producer</a><a href="#create">Instruments</a><a href="#editor">Edit Tracks</a><a href="#language">isiXhosa &amp; isiZulu</a><a href="#mix">My Song</a>
   </nav>
 
   <main>
@@ -90,7 +90,7 @@
         <label class="field">Key<select id="key"><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option><option>A</option><option>B</option></select></label>
         <label class="field full">Chord progression<select id="progression"><option value="0">C – G – Am – F · Bright</option><option value="1">C – Am – F – G · Pop</option><option value="2">Am – F – C – G · Emotional</option><option value="3">G – D – Em – C · Warm</option></select></label>
       </div>
-      <div class="ace-engine" id="aceEngine">
+      <section class="ai-producer-card" id="aiProducer">\n        <div class="ai-producer-head"><span class="ai-producer-symbol">✦</span><div><span class="eyebrow">YOUR AI MUSIC PRODUCER</span><h2>Make music with AI</h2><p>Generate songs, explore sounds and work with audio in the hosted ACE-Step studio.</p></div></div>\n        <button id="openAiProducerBtn" class="generate-button ai-open-button" type="button">✦ OPEN AI MUSIC PRODUCER</button>\n        <div class="ai-producer-foot"><span>Free hosted demo · may have a queue</span><a href="https://huggingface.co/spaces/ACE-Music/Ace-Step-v1.5" target="_blank" rel="noopener">About this producer ↗</a></div>\n        <p class="micro-copy">When you finish, download your WAV and return here. Tap Upload Audio to bring it into your IZWI JAM studio. Your vocal is sent to the external producer only if you upload it there.</p>\n      </section>\n      <div class="ace-engine legacy-ai-config" id="aceEngine">
         <div class="ace-engine-title"><span class="ai-icon">AI</span><div><b>CONNECT THE AI PRODUCER</b><small>ACE-Step 1.5 · full audio generation and vocal completion</small></div></div>
         <p class="micro-copy">Connect an ACE-Step 1.5 server running the Base model. This sends your vocal to that server for processing. The server must be reachable over HTTPS and allow browser requests (CORS).</p>
         <label class="field full">AI engine server URL<input id="aceServerUrl" type="url" inputmode="url" placeholder="https://your-ace-step-server.example"></label>
@@ -108,16 +108,16 @@
         <div id="aceResultPanel" hidden class="ace-result"><b>Your AI-produced version</b><audio id="aceResultAudio" controls></audio><a id="aceDownloadLink" class="download-button" download="izwi-jam-ai-production.wav">↓ Download AI production</a></div>
         <p class="micro-copy">ACE-Step Complete is a real audio-generation task for adding accompaniment to a vocal recording. Track-aware tasks require the ACE-Step Base model; Turbo and SFT do not support Complete, Lego or Extract. Generated output is a completed mix, not yet separate editable instrument stems.</p>
       </div>
-      <div class="generate-actions">
+      <div id="aiProducerModal" class="ai-producer-modal" hidden role="dialog" aria-modal="true" aria-label="AI Music Producer">\n        <div class="ai-producer-modalbar"><b>✦ ACE-STEP AI MUSIC PRODUCER</b><button id="closeAiProducerBtn" type="button" aria-label="Close AI producer">✕ Close</button></div>\n        <iframe id="aiProducerFrame" title="ACE-Step hosted AI music producer" loading="lazy" allow="autoplay; microphone" referrerpolicy="strict-origin-when-cross-origin"></iframe>\n        <div class="ai-producer-modalfoot">When your track is ready, download the WAV. Close this window and use Upload Audio in IZWI JAM to edit and mix it.</div>\n      </div>\n      <div class="generate-actions">
         <button id="previewStyleBtn" class="preview-button" type="button">▶ Preview sound</button>
-        <button id="generateBtn" class="generate-button" type="button">✦ CREATE BACKING SKETCH</button>
+        <button id="generateBtn" class="generate-button" type="button">✦ CREATE LOCAL BACKING SKETCH</button>
       </div>
       <div class="processing" id="processingPanel">
         <div class="processing-head"><b>Creating your track</b><span>AI STUDIO</span></div>
         <div class="progress-track"><div id="generationProgress"></div></div>
         <p id="mixStatus" aria-live="polite">Your studio is ready. Add your voice and create your backing track.</p>
       </div>
-      <p class="micro-copy">The current AI creates chord-conditioned accompaniment; it does not yet transcribe the singer’s melody or automatically identify chords from a vocal recording. First model and instrument downloads need internet access.</p>
+      <p class="micro-copy">This button creates a local musical sketch. For full AI song generation, use the AI Producer above.</p>
     </section>
 
     <section class="studio-card language-card" id="language">
