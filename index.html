@@ -57,19 +57,19 @@
         <label class="instrument"><input type="checkbox" value="marimba"><span>🪇</span><b>Marimba</b></label>
         <label class="instrument"><input type="checkbox" value="organ"><span>🎹</span><b>Organ</b></label>
         <label class="instrument"><input type="checkbox" value="strings"><span>🎻</span><b>Strings</b></label>
-        <label class="instrument"><input type="checkbox" value="custom"><span>✦</span><b>My sound</b></label>
+        
       </div>
       <div class="instrument-builder">
-        <div class="builder-heading"><span class="builder-spark">✦</span><div><b>Instrument Builder</b><small>Design a custom sound on your phone. No paid AI service or upload.</small></div></div>
+        <div class="builder-heading"><span class="builder-spark">✦</span><div><b>AI Instrument Builder</b><small>Next development stage: custom AI-designed parts using the sampled instruments.</small></div></div>
         <label class="builder-prompt">Describe your instrument
-          <input id="instrumentPrompt" type="text" maxlength="100" placeholder="e.g. warm soulful electric piano, deep rounded log drum">
+          <input id="instrumentPrompt" type="text" maxlength="100" placeholder="Custom instrument builder is being rebuilt" disabled>
         </label>
         <div class="builder-controls">
-          <label>Instrument family<select id="instrumentFamily"><option value="keys">Keys</option><option value="pluck">Plucked strings</option><option value="bass">Bass</option><option value="bell">Mallet / bell</option><option value="pad">Warm pad</option><option value="drum">Percussion</option></select></label>
-          <label>Character<select id="instrumentCharacter"><option value="warm">Warm</option><option value="bright">Bright</option><option value="soft">Soft</option><option value="punchy">Punchy</option><option value="dark">Deep / dark</option></select></label>
+          <label>Instrument family<select id="instrumentFamily" disabled><option value="keys">Keys</option><option value="pluck">Plucked strings</option><option value="bass">Bass</option><option value="bell">Mallet / bell</option><option value="pad">Warm pad</option><option value="drum">Percussion</option></select></label>
+          <label>Character<select id="instrumentCharacter" disabled><option value="warm">Warm</option><option value="bright">Bright</option><option value="soft">Soft</option><option value="punchy">Punchy</option><option value="dark">Deep / dark</option></select></label>
         </div>
-        <div class="builder-actions"><button id="buildInstrumentBtn" class="button primary" type="button">✦ Build my instrument</button><button id="previewCustomBtn" class="button secondary" type="button" disabled>▶ Preview</button><button id="saveInstrumentBtn" class="button secondary" type="button" disabled>♡ Save instrument</button></div>
-        <p id="builderStatus" class="hint" aria-live="polite">Instrument Builder sound recipes remain experimental. The backing arrangement now uses real sampled instruments; AI-style arrangement is not the same as a neural music-generation model.</p>
+        <div class="builder-actions"><button id="buildInstrumentBtn" class="button primary" type="button" disabled>✦ AI instrument builder in development</button><button id="previewCustomBtn" class="button secondary" type="button" disabled>▶ Preview</button><button id="saveInstrumentBtn" class="button secondary" type="button" disabled>♡ Save instrument</button></div>
+        <p id="builderStatus" class="hint" aria-live="polite">The old beep-based custom sound builder is paused. Choose the sampled piano, acoustic guitar, saxophone, trumpet, bass, drums, marimba, organ or strings above.</p>
         <div id="savedInstrumentList" class="saved-instruments" aria-live="polite"></div>
       </div>
       <div class="settings-grid">
