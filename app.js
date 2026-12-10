@@ -79,7 +79,11 @@ async function loadAudioFile(file) {
     backingBuffer = null;
     $('exportBtn').disabled = true;
     $('playBtn').disabled = false;
-    $('fileInfo').hidden = false;\n    $('analyseBtn').disabled = false;\n    $('enhanceBtn').disabled = false;\n    $('analyseBtn').disabled = false;\n    $('enhanceBtn').disabled = false;
+    $('fileInfo').hidden = false;
+    $('analyseBtn').disabled = false;
+    $('enhanceBtn').disabled = false;
+    $('analyseBtn').disabled = false;
+    $('enhanceBtn').disabled = false;
     $('fileInfo').textContent = file.name + ' · ' + durationText(decoded.duration);
     setStatus('Your vocals are ready. Choose instruments, preview their sounds, then create your backing track.');
   } catch (error) {
@@ -387,7 +391,86 @@ $('enhanceBtn').addEventListener('click', async () => {
     $('enhanceBtn').disabled = false;
   }
 });
-\nfunction addDrumHit(ctx, when, type) {
+
+
+let customInstrument = null;
+const savedInstruments = (() => { try { return JSON.parse(localStorage.getItem('izwiJamInstruments') || '[]'); } catch (_) { return []; } })();
+
+function makeInstrumentRecipe() {
+  const prompt = ($('instrumentPrompt').value || '').toLowerCase();
+  let family = $('instrumentFamily').value;
+  let character = $('instrumentCharacter').value;
+  if (/log.?drum|808|sub.?bass|deep bass/.test(prompt)) family = 'bass';
+  else if (/guitar|strum|pluck|mbira|kalimba/.test(prompt)) family = 'pluck';
+  else if (/marimba|bell|mallet|xylophone/.test(prompt)) family = 'bell';
+  else if (/organ|pad|choir|atmosphere/.test(prompt)) family = 'pad';
+  else if (/drum|percussion|kick|snare/.test(prompt)) family = 'drum';
+  else if (/piano|keys|rhodes|electric piano/.test(prompt)) family = 'keys';
+  if (/bright|sparkly|shimmer/.test(prompt)) character = 'bright';
+  if (/soft|gentle|tender/.test(prompt)) character = 'soft';
+  if (/punchy|hard|aggressive/.test(prompt)) character = 'punchy';
+  if (/dark|deep|moody|warm|soulful/.test(prompt)) character = /dark|deep|moody/.test(prompt) ? 'dark' : 'warm';
+  const shapes = {
+    keys:{partials:[1,.62,.24,.10],wave:'triangle',cutoff:5200,attack:.018,release:.9},
+    pluck:{partials:[1,.48,.22,.12,.05],wave:'sawtooth',cutoff:6800,attack:.006,release:.48},
+    bass:{partials:[1,.30,.12],wave:'sine',cutoff:900,attack:.012,release:.42},
+    bell:{partials:[1,.12,.42,.08,.16],wave:'sine',cutoff:9000,attack:.003,release:.72},
+    pad:{partials:[1,.55,.28,.16],wave:'triangle',cutoff:3200,attack:.22,release:1.5},
+    drum:{partials:[1,.2,.08],wave:'sine',cutoff:1500,attack:.002,release:.20}
+  };
+  const recipe={name:($('instrumentPrompt').value.trim() || 'My custom sound').slice(0,36),family,character,...shapes[family]};
+  if(character==='warm'){recipe.cutoff*=.72;recipe.partials=recipe.partials.map((v,i)=>i>1?v*.7:v);}
+  if(character==='bright'){recipe.cutoff=Math.min(11000,recipe.cutoff*1.45);recipe.partials=recipe.partials.map((v,i)=>i>1?v*1.25:v);}
+  if(character==='soft'){recipe.attack*=2.2;recipe.release*=1.25;}
+  if(character==='punchy'){recipe.attack=Math.max(.002,recipe.attack*.45);recipe.release*=.72;}
+  if(character==='dark'){recipe.cutoff*=.48;recipe.partials=recipe.partials.map((v,i)=>i>0?v*.55:v);}
+  return recipe;
+}
+
+function playRecipeTone(ctx,destination,frequency,start,duration,recipe,level=.13){
+  const filter=ctx.createBiquadFilter(), envelope=ctx.createGain();
+  filter.type='lowpass';filter.frequency.setValueAtTime(Math.max(180,Math.min(12000,recipe.cutoff)),start);
+  envelope.gain.setValueAtTime(.0001,start);
+  envelope.gain.exponentialRampToValueAtTime(Math.max(.0002,level),start+Math.max(.004,recipe.attack));
+  envelope.gain.setTargetAtTime(.0001,start+Math.max(recipe.attack+.02,duration*.72),Math.max(.025,recipe.release*.22));
+  recipe.partials.forEach((amount,index)=>{
+    const osc=ctx.createOscillator(), gain=ctx.createGain();
+    osc.type=recipe.wave;osc.frequency.setValueAtTime(frequency*(index+1),start);
+    gain.gain.value=amount;osc.connect(gain).connect(filter);osc.start(start);
+    osc.stop(start+duration+Math.min(2,recipe.release)+.08);
+  });
+  filter.connect(envelope).connect(destination);
+}
+
+function renderSavedInstruments(){
+  const holder=$('savedInstrumentList'); if(!holder)return;
+  holder.innerHTML='';
+  savedInstruments.forEach((item,index)=>{
+    const button=document.createElement('button');button.type='button';button.className='saved-instrument';
+    button.textContent=item.name;button.addEventListener('click',()=>{customInstrument=item;$('instrumentPrompt').value=item.name;$('instrumentFamily').value=item.family;$('instrumentCharacter').value=item.character;$('previewCustomBtn').disabled=false;$('saveInstrumentBtn').disabled=false;holder.querySelectorAll('button').forEach(b=>b.classList.remove('active'));button.classList.add('active');$('builderStatus').textContent='Loaded '+item.name+'. Select “My sound” in the instrument list to use it in your backing track.';});
+    holder.appendChild(button);
+  });
+}
+
+$('buildInstrumentBtn').addEventListener('click',()=>{
+  customInstrument=makeInstrumentRecipe();$('previewCustomBtn').disabled=false;$('saveInstrumentBtn').disabled=false;
+  $('builderStatus').textContent='Built “'+customInstrument.name+'” — '+customInstrument.family+' family, '+customInstrument.character+' character. Preview it, then select My sound in the instrument list.';
+});
+$('previewCustomBtn').addEventListener('click',async()=>{
+  if(!customInstrument)return;
+  const ctx=await unlockAudio(),now=ctx.currentTime+.04,root=midiHz(60);
+  [0,4,7,12].forEach((n,i)=>playRecipeTone(ctx,ctx.destination,root*Math.pow(2,n/12),now+i*.17,.85,customInstrument,.17));
+});
+$('saveInstrumentBtn').addEventListener('click',()=>{
+  if(!customInstrument)return;
+  const clean={...customInstrument};const existing=savedInstruments.findIndex(x=>x.name===clean.name);
+  if(existing>=0)savedInstruments[existing]=clean;else savedInstruments.unshift(clean);
+  try{localStorage.setItem('izwiJamInstruments',JSON.stringify(savedInstruments.slice(0,12)));$('builderStatus').textContent='Saved on this device. Your instrument will be available here next time.';renderSavedInstruments();}
+  catch(_){$('builderStatus').textContent='This browser could not save the instrument. You can still use it until you close the page.';}
+});
+renderSavedInstruments();
+
+function addDrumHit(ctx, when, type) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   if (type === 'kick') {
@@ -415,7 +498,7 @@ $('generateBtn').addEventListener('click', async () => {
     setStatus('Record or upload your vocals first. You can tap an instrument to hear a preview at any time.');
     return;
   }
-  const selected = [...document.querySelectorAll('.instrument input:checked')].map(input => input.value);
+  const selected = [...document.querySelectorAll('.instrument input:checked')].map(input => input.value).filter(value => value !== 'custom' || Boolean(customInstrument));
   if (!selected.length) {
     setStatus('Choose at least one instrument before creating your backing track.');
     return;
@@ -464,6 +547,12 @@ $('generateBtn').addEventListener('click', async () => {
           const note = genre === 'amapiano' && index === 1 ? chordRoot - 5 : chordRoot - 12;
           addTone(offline, offline.destination, midiHz(note), start + step * beat, beat * (genre === 'amapiano' ? 0.52 : 0.82), 'sine', genre === 'amapiano' ? 0.25 : 0.19);
         });
+      }
+      if (selected.includes('custom') && customInstrument) {
+        const customNotes = customInstrument.family === 'bass' ? [chordRoot - 12, chordRoot - 5, chordRoot - 12, chordRoot + 2] :
+          customInstrument.family === 'drum' ? [chordRoot - 24, chordRoot - 24, chordRoot - 24, chordRoot - 24] :
+          [chordRoot, chordRoot + tones[1], chordRoot + tones[2] + 12, chordRoot + 12];
+        customNotes.forEach((note, index) => playRecipeTone(offline, offline.destination, midiHz(note), start + index * beat, beat * .72, customInstrument, customInstrument.family === 'bass' ? .22 : .12));
       }
       if (selected.includes('marimba')) {
         for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
