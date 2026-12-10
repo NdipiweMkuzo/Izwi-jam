@@ -638,27 +638,93 @@ function addDrumHit(ctx, when, type) {
 }
 
 
+
+const AI_CHECKPOINT = 'https://storage.googleapis.com/magentadata/js/checkpoints/music_vae/multitrack_chords';
+let magentaPromise = null;
+let magentaModelPromise = null;
+function loadScriptOnce(src) {
+  return new Promise((resolve,reject)=>{
+    const existing=[...document.scripts].find(s=>s.src===src);
+    if(existing){if(existing.dataset.loaded==='yes')resolve();else{existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});}return;}
+    const script=document.createElement('script');script.src=src;script.async=true;
+    script.onload=()=>{script.dataset.loaded='yes';resolve();};script.onerror=()=>reject(new Error('Could not load the free AI music engine. Check your internet connection.'));
+    document.head.appendChild(script);
+  });
+}
+async function loadAIMusicModel(onProgress) {
+  if(magentaModelPromise)return magentaModelPromise;
+  magentaModelPromise=(async()=>{
+    onProgress('Loading TensorFlow.js and the Magenta AI engine…');
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.18.0/dist/tf.min.js');
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/@magenta/music@1.23.1/es6/core.js');
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/@magenta/music@1.23.1/es6/music_vae.js');
+    if(!window.mm || !window.mm.MusicVAE)throw new Error('The AI music model did not initialise.');
+    const model=new window.mm.MusicVAE(AI_CHECKPOINT);
+    onProgress('Downloading the pretrained AI arrangement model (about 27 MB)…');
+    await model.initialize();
+    return model;
+  })().catch(error=>{magentaModelPromise=null;throw error;});
+  return magentaModelPromise;
+}
+const CHORD_NAMES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+function chordSymbol(chord,keyOffset){return CHORD_NAMES[(keyOffset+chord.root)%12]+(chord.quality==='min'?'m':'');}
+async function renderAiBacking(ctx,durationSeconds,config,onProgress) {
+  const model=await loadAIMusicModel(onProgress);
+  const beat=60/config.bpm,barLength=beat*4,bars=Math.ceil(durationSeconds/barLength);
+  const progression=progressions[config.progression]||progressions[0];
+  const players={};
+  await Promise.all(config.selected.map(async id=>{if(GM_INSTRUMENTS[id])players[id]=await getSampledInstrument(ctx,GM_INSTRUMENTS[id]);}));
+  const usable=config.selected.filter(id=>players[id]);
+  if(!usable.length)throw new Error('Select at least one sampled instrument.');
+  const keyOffset=noteMap[config.key]??0;
+  for(let bar=0;bar<bars;bar++){
+    onProgress('AI composing bar '+(bar+1)+' of '+bars+'…');
+    const chord=progression[bar%progression.length];
+    const chordName=chordSymbol(chord,keyOffset);
+    const samples=await model.sample(1,0.85,{chordProgression:[chordName],key:keyOffset},24,config.bpm);
+    const sequence=samples[0];
+    const tracks=new Map();
+    (sequence.notes||[]).forEach(note=>{
+      const track=note.instrument||0;
+      if(!tracks.has(track))tracks.set(track,[]);
+      tracks.get(track).push(note);
+    });
+    const trackIds=[...tracks.keys()];
+    for(const [trackIndex,notes] of tracks.entries()){
+      const first=notes[0]||{};
+      let preferred=first.isDrum?'drums':(first.program>=24&&first.program<=31?'guitar':first.program>=32&&first.program<=39?'bass':first.program>=40&&first.program<=51?'strings':first.program>=56&&first.program<=63?'trumpet':first.program>=64&&first.program<=71?'saxophone':'piano');
+      if(!players[preferred])preferred=usable[trackIds.indexOf(trackIndex)%usable.length];
+      const player=players[preferred];
+      notes.forEach(note=>{
+        const start=bar*barLength+(Number(note.startTime)||0);
+        const length=Math.max(0.08,(Number(note.endTime)||0)-(Number(note.startTime)||0));
+        const velocity=Math.max(0.2,Math.min(0.95,(Number(note.velocity)||88)/127));
+        scheduleSample(player,note.pitch,start,length,velocity*0.78);
+      });
+    }
+  }
+}
+
 $('generateBtn').addEventListener('click', async () => {
   if(!vocalBuffer){setStatus('Record or upload your vocals first.');return;}
   const selected=[...document.querySelectorAll('.instrument input:checked')].map(input=>input.value);
   if(!selected.some(id=>GM_INSTRUMENTS[id])){setStatus('Choose at least one instrument.');return;}
   const button=$('generateBtn');
   try {
-    button.disabled=true;button.textContent='Building your arrangement…';
+    button.disabled=true;button.textContent='AI is composing…';
     $('exportBtn').disabled=true;$('playBtn').disabled=true;backingBuffer=null;
-    setStatus('Loading sampled instruments and arranging your '+$('genre').selectedOptions[0].text+' backing track…');
     const bpm=Number($('bpm').value),duration=vocalBuffer.duration;
     const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
     if(!Offline)throw new Error('Offline audio processing is not supported by this browser.');
     const ctx=new Offline(2,Math.ceil((duration+.5)*vocalBuffer.sampleRate),vocalBuffer.sampleRate);
-    await renderSampledBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected});
+    await renderAiBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected},message=>setStatus(message));
     backingBuffer=normalizeBackingBuffer(await ctx.startRendering());
     $('exportBtn').disabled=false;$('playBtn').disabled=false;
-    setStatus('Your sampled backing arrangement is ready. Press Play mix to hear it with your vocal, or Export WAV to save the song.');
+    setStatus('AI-generated multi-instrument arrangement is ready. Play the mix or export your WAV.');
   } catch(error) {
     console.error(error);backingBuffer=null;
-    setStatus('Music generation failed: '+(error.message||'Please check your connection and try again.'));
-  } finally {button.disabled=false;button.textContent='✦ Create my backing track';}
+    setStatus('AI music generation failed: '+(error.message||'Please check your connection and try again.'));
+  } finally {button.disabled=false;button.textContent='✦ Generate AI backing track';}
 });
 
 $('playBtn').addEventListener('click', async () => {
@@ -752,6 +818,7 @@ $('exportBtn').addEventListener('click', async () => {
     backingTrackSource.start();
     const mixed = await offline.startRendering();
     const blob = wavBlob(mixed);
+    try { await saveSongToLibrary(blob); } catch (libraryError) { console.warn('Could not save to local library', libraryError); }
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -784,3 +851,19 @@ window.addEventListener('unhandledrejection', event => {
   if (status) status.textContent = 'An audio operation failed: ' + ((event.reason && event.reason.message) || 'Please try again.');
 });
 if ($('mixStatus')) setStatus('Studio ready. Upload or record your voice, or preview a style to get started.');
+
+
+function openSongDB(){return new Promise((resolve,reject)=>{const request=indexedDB.open('izwiJamStudio',1);request.onupgradeneeded=()=>request.result.createObjectStore('songs',{keyPath:'id',autoIncrement:true});request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
+async function saveSongToLibrary(blob){
+  const db=await openSongDB();
+  await new Promise((resolve,reject)=>{const tx=db.transaction('songs','readwrite');tx.objectStore('songs').add({name:'IZWI JAM Mix '+new Date().toLocaleString(),created:Date.now(),blob});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  db.close();renderSongLibrary();
+}
+async function renderSongLibrary(){
+  const holder=$('savedSongs');if(!holder||!window.indexedDB)return;
+  try{const db=await openSongDB();const items=await new Promise((resolve,reject)=>{const tx=db.transaction('songs','readonly');const req=tx.objectStore('songs').getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();holder.innerHTML='';
+    if(!items.length){holder.innerHTML='<p class="hint">No exported songs yet. Create a mix and export it to save it here.</p>';return;}
+    items.sort((a,b)=>b.created-a.created).forEach(item=>{const row=document.createElement('div');row.className='song-item';const title=document.createElement('b');title.textContent=item.name;const date=document.createElement('small');date.textContent=new Date(item.created).toLocaleString();const actions=document.createElement('div');actions.className='song-actions';const download=document.createElement('button');download.className='button secondary';download.textContent='↓ Download';download.onclick=()=>{const url=URL.createObjectURL(item.blob);const a=document.createElement('a');a.href=url;a.download='izwi-jam-mix.wav';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);};const play=document.createElement('button');play.className='button secondary';play.textContent='▶ Listen';play.onclick=()=>{const audio=document.createElement('audio');audio.controls=true;audio.src=URL.createObjectURL(item.blob);row.appendChild(audio);audio.play();};actions.append(download,play);row.append(title,date,actions);holder.appendChild(row);});
+  }catch(error){holder.textContent='Your browser could not open the local song library.';console.warn(error);}
+}
+renderSongLibrary();
