@@ -1,4 +1,4 @@
-const CACHE = 'izwi-jam-v15';
+const CACHE = 'izwi-jam-v16';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest'];
 
 self.addEventListener('install', event => {
