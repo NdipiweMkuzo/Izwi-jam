@@ -4,7 +4,7 @@ let vocalBuffer = null;
 let backingBuffer = null;
 let vocalUrl = null;
 let audioCtx = null;
-let backingSource = null;
+let backingSource = null;\nlet vocalPlaybackSource = null;\nlet vocalPlaybackGain = null;\nlet trimStartSeconds = 0;\nlet trimEndSeconds = 0;
 let backingPlaybackGain = null;
 let micStream = null;
 let recorder = null;
@@ -802,21 +802,26 @@ $('playBtn').addEventListener('click', async () => {
   try {
     stopAll();
     const ctx = await unlockAudio();
-    $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
-    $('vocalAudio').currentTime = 0;
-    await $('vocalAudio').play();
-    if (backingBuffer) {
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      source.buffer = backingBuffer;
-      gain.gain.value = Number($('backLevel').value) / 100;
-      source.connect(gain).connect(ctx.destination);
-      source.start();
-      backingSource = source;
-      backingPlaybackGain = gain;
-      backingSource.onended = () => { backingSource = null; backingPlaybackGain = null; };
+    const start=trimStartSeconds,end=trimEndSeconds,duration=Math.max(.05,end-start);
+    const fadeIn=Math.min(Number($('fadeIn').value),duration/2),fadeOut=Math.min(Number($('fadeOut').value),duration/2);
+    const scheduleGain=(gain,level)=>{
+      const now=ctx.currentTime;gain.gain.setValueAtTime(0,now);
+      if(fadeIn>0){gain.gain.linearRampToValueAtTime(level,now+fadeIn);}else{gain.gain.setValueAtTime(level,now);}
+      if(fadeOut>0){gain.gain.setValueAtTime(level,now+Math.max(fadeIn,duration-fadeOut));gain.gain.linearRampToValueAtTime(0,now+duration);}
+    };
+    if(!$('muteVoice').checked){
+      const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createStereoPanner();
+      source.buffer=vocalBuffer;pan.pan.value=Number($('voicePan').value)/100;scheduleGain(gain,Number($('voiceLevel').value)/100);
+      source.connect(gain).connect(pan).connect(ctx.destination);source.start(0,start,duration);
+      vocalPlaybackSource=source;vocalPlaybackGain=gain;source.onended=()=>{vocalPlaybackSource=null;vocalPlaybackGain=null;};
     }
-    setStatus(backingBuffer ? 'Playing your vocal and backing track together.' : 'Playing your vocal recording. Create a backing track to add instruments.');
+    if(backingBuffer&&!$('muteBacking').checked){
+      const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createStereoPanner();
+      source.buffer=backingBuffer;pan.pan.value=Number($('backPan').value)/100;scheduleGain(gain,Number($('backLevel').value)/100);
+      source.connect(gain).connect(pan).connect(ctx.destination);source.start(0,start,Math.min(duration,Math.max(0,backingBuffer.duration-start)));
+      backingSource=source;backingPlaybackGain=gain;source.onended=()=>{backingSource=null;backingPlaybackGain=null;};
+    }
+    setStatus(backingBuffer ? 'Playing your edited vocal and backing tracks.' : 'Playing your edited vocal track. Generate a backing track to add instruments.');
   } catch (error) {
     console.error(error);
     setStatus('Playback could not start. Tap Play mix again to enable audio.');
@@ -869,20 +874,23 @@ $('exportBtn').addEventListener('click', async () => {
   if (!vocalBuffer || !backingBuffer) return;
   try {
     setStatus('Mixing your song and preparing the WAV file…');
-    const length = Math.max(vocalBuffer.length, backingBuffer.length);
-    const offline = new OfflineAudioContext(2, length, vocalBuffer.sampleRate);
-    const vocalSource = offline.createBufferSource();
-    const backingTrackSource = offline.createBufferSource();
-    const vocalGain = offline.createGain();
-    const backingGain = offline.createGain();
-    vocalSource.buffer = vocalBuffer;
-    backingTrackSource.buffer = backingBuffer;
-    vocalGain.gain.value = Number($('voiceLevel').value) / 100;
-    backingGain.gain.value = Number($('backLevel').value) / 100;
-    vocalSource.connect(vocalGain).connect(offline.destination);
-    backingTrackSource.connect(backingGain).connect(offline.destination);
-    vocalSource.start();
-    backingTrackSource.start();
+    const start=trimStartSeconds,end=trimEndSeconds,duration=Math.max(.05,end-start);
+    const frames=Math.ceil(duration*vocalBuffer.sampleRate);
+    const offline = new OfflineAudioContext(2, frames, vocalBuffer.sampleRate);
+    const master=offline.createDynamicsCompressor();master.threshold.value=-2;master.knee.value=4;master.ratio.value=3;master.attack.value=.003;master.release.value=.18;master.connect(offline.destination);
+    const fadeIn=Math.min(Number($('fadeIn').value),duration/2),fadeOut=Math.min(Number($('fadeOut').value),duration/2);
+    const makeTrack=(buffer,level,panValue,muted)=>{
+      if(!buffer||muted||start>=buffer.duration)return;
+      const source=offline.createBufferSource(),gain=offline.createGain(),pan=offline.createStereoPanner();
+      source.buffer=buffer;pan.pan.value=panValue/100;
+      const actualLevel=level/100,available=Math.min(duration,buffer.duration-start);
+      gain.gain.setValueAtTime(0,0);
+      if(fadeIn>0)gain.gain.linearRampToValueAtTime(actualLevel,Math.min(fadeIn,available));else gain.gain.setValueAtTime(actualLevel,0);
+      if(fadeOut>0&&available>fadeOut){gain.gain.setValueAtTime(actualLevel,available-fadeOut);gain.gain.linearRampToValueAtTime(0,available);}
+      source.connect(gain).connect(pan).connect(master);source.start(0,start,available);
+    };
+    makeTrack(vocalBuffer,Number($('voiceLevel').value),Number($('voicePan').value),$('muteVoice').checked);
+    makeTrack(backingBuffer,Number($('backLevel').value),Number($('backPan').value),$('muteBacking').checked);
     const mixed = await offline.startRendering();
     const blob = wavBlob(mixed);
     try { await saveSongToLibrary(blob); } catch (libraryError) { console.warn('Could not save to local library', libraryError); }
@@ -1008,3 +1016,71 @@ $('speechToTextBtn')?.addEventListener('click',()=>{
   try{izwiRecognition.start();}catch(error){$('analysisStatus').textContent='Could not start speech recognition: '+error.message;}
 });
 $('stopSpeechBtn')?.addEventListener('click',()=>{if(izwiRecognition)izwiRecognition.stop();});
+
+
+// ===== IZWI JAM mobile multitrack editor =====
+function initialiseEditor(duration){
+  trimStartSeconds=0;trimEndSeconds=duration;
+  const start=$('trimStart'),end=$('trimEnd');
+  start.max=String(duration);end.max=String(duration);
+  start.value='0';end.value=String(duration);
+  $('fadeIn').max=String(Math.min(8,duration/2));$('fadeOut').max=String(Math.min(8,duration/2));
+  $('fadeIn').value='0';$('fadeOut').value='0';
+  $('timelineDuration').textContent=durationText(duration);
+  $('vocalTrackTime').textContent=durationText(duration);
+  $('backingTrackTime').textContent='Waiting for AI backing';
+  $('resetTrimBtn').disabled=false;$('normaliseBtn').disabled=false;
+  updateEditorReadouts();drawWaveform($('vocalWaveform'),vocalBuffer);
+  drawWaveform($('backingWaveform'),null);
+}
+function updateEditorReadouts(){
+  $('trimStartOut').textContent=durationText(trimStartSeconds);
+  $('trimEndOut').textContent=durationText(trimEndSeconds);
+  $('fadeInOut').textContent=Number($('fadeIn').value).toFixed(1)+'s';
+  $('fadeOutOut').textContent=Number($('fadeOut').value).toFixed(1)+'s';
+  $('trimStart').value=String(trimStartSeconds);$('trimEnd').value=String(trimEndSeconds);
+}
+function drawWaveform(canvas,buffer){
+  if(!canvas)return;
+  const ratio=window.devicePixelRatio||1,width=Math.max(300,canvas.clientWidth||300),height=76;
+  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+  const ctx=canvas.getContext('2d');ctx.scale(ratio,ratio);ctx.clearRect(0,0,width,height);
+  ctx.fillStyle='#0a111b';ctx.fillRect(0,0,width,height);
+  ctx.strokeStyle='#344155';ctx.beginPath();ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();
+  if(!buffer){ctx.fillStyle='#78869a';ctx.font='11px sans-serif';ctx.fillText('No backing track generated yet',12,42);return;}
+  const data=buffer.getChannelData(0),step=Math.max(1,Math.floor(data.length/width)),middle=height/2;
+  ctx.fillStyle=canvas.id==='vocalWaveform'?'#ffd83d':'#00d28a';
+  for(let x=0;x<width;x++){let peak=0;for(let i=0;i<step;i++){const value=Math.abs(data[x*step+i]||0);if(value>peak)peak=value;}const bar=Math.max(1,peak*middle*.9);ctx.fillRect(x,middle-bar,1.2,bar*2);}
+}
+$('trimStart').addEventListener('input',()=>{
+  const value=Number($('trimStart').value);
+  trimStartSeconds=Math.min(value,Math.max(0,trimEndSeconds-.25));
+  updateEditorReadouts();
+});
+$('trimEnd').addEventListener('input',()=>{
+  const value=Number($('trimEnd').value);
+  trimEndSeconds=Math.max(value,trimStartSeconds+.25);
+  updateEditorReadouts();
+});
+['fadeIn','fadeOut'].forEach(id=>$(id).addEventListener('input',updateEditorReadouts));
+$('resetTrimBtn').addEventListener('click',()=>{
+  if(!vocalBuffer)return;
+  trimStartSeconds=0;trimEndSeconds=vocalBuffer.duration;
+  $('fadeIn').value='0';$('fadeOut').value='0';
+  $('muteVoice').checked=false;$('muteBacking').checked=false;
+  $('voicePan').value='0';$('backPan').value='0';
+  updateEditorReadouts();setStatus('Track edits reset.');
+});
+$('normaliseBtn').addEventListener('click',()=>{
+  if(!vocalBuffer)return;
+  const data=vocalBuffer.getChannelData(0);let peak=0;
+  for(let i=0;i<data.length;i++)peak=Math.max(peak,Math.abs(data[i]));
+  if(peak<.00001){setStatus('This vocal is silent or too quiet to normalise.');return;}
+  const factor=Math.min(4,.92/peak);
+  const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  const offline=new Offline(vocalBuffer.numberOfChannels,vocalBuffer.length,vocalBuffer.sampleRate);
+  const source=offline.createBufferSource(),gain=offline.createGain();source.buffer=vocalBuffer;gain.gain.value=factor;
+  source.connect(gain).connect(offline.destination);source.start();
+  offline.startRendering().then(buffer=>{vocalBuffer=buffer;drawWaveform($('vocalWaveform'),vocalBuffer);$('analysisStatus').textContent='Vocal peak normalised locally. Review the level; this is not AI restoration.';setStatus('Vocal normalisation applied.');}).catch(error=>setStatus('Normalisation failed: '+error.message));
+});
+window.addEventListener('resize',()=>{if(vocalBuffer)drawWaveform($('vocalWaveform'),vocalBuffer);if(backingBuffer)drawWaveform($('backingWaveform'),backingBuffer);});
