@@ -1205,7 +1205,8 @@ async function generateWithAceStep(){
   $('aceDownloadLink').href=aceGeneratedUrl;
   $('aceResultPanel').hidden=false;
   if(task==='complete'||task==='lego'||task==='extract'){
-    backingBuffer=aceGeneratedBuffer;
+    if(task==='lego'&&backingBuffer)backingBuffer=await combineBackingLayers(backingBuffer,aceGeneratedBuffer);
+    else backingBuffer=aceGeneratedBuffer;
     drawWaveform($('backingWaveform'),backingBuffer);
     $('backingTrackTime').textContent=durationText(backingBuffer.duration);
     $('playBtn').disabled=false;$('exportBtn').disabled=false;
