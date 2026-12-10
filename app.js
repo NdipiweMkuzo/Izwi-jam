@@ -677,12 +677,15 @@ async function renderAiBacking(ctx,durationSeconds,config,onProgress) {
   const usable=config.selected.filter(id=>players[id]);
   if(!usable.length)throw new Error('Select at least one sampled instrument.');
   const keyOffset=noteMap[config.key]??0;
-  for(let bar=0;bar<bars;bar++){
-    onProgress('AI composing bar '+(bar+1)+' of '+bars+'…');
-    const chord=progression[bar%progression.length];
-    const chordName=chordSymbol(chord,keyOffset);
+  const aiBars=[];
+  for(let i=0;i<progression.length;i++){
+    onProgress('AI composing musical ideas… '+(i+1)+' of '+progression.length);
+    const chordName=chordSymbol(progression[i],keyOffset);
     const samples=await model.sample(1,0.85,{chordProgression:[chordName],key:keyOffset},24,config.bpm);
-    const sequence=samples[0];
+    aiBars.push(samples[0]);
+  }
+  for(let bar=0;bar<bars;bar++){
+    const sequence=aiBars[bar%aiBars.length];
     const tracks=new Map();
     (sequence.notes||[]).forEach(note=>{
       const track=note.instrument||0;
@@ -704,7 +707,6 @@ async function renderAiBacking(ctx,durationSeconds,config,onProgress) {
     }
   }
 }
-
 $('generateBtn').addEventListener('click', async () => {
   if(!vocalBuffer){setStatus('Record or upload your vocals first.');return;}
   const selected=[...document.querySelectorAll('.instrument input:checked')].map(input=>input.value);
