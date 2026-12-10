@@ -72,6 +72,12 @@
         <label class="instrument"><input type="checkbox" value="trumpet"><span>🎺</span><b>Trumpet</b></label>
         <label class="instrument"><input type="checkbox" value="marimba"><span>🪘</span><b>Marimba</b></label>
       </div>
+      <details class="custom-lab"><summary>✦ Experimental sound lab <small>Build a reusable synthesized sound</small></summary>
+        <label class="field full">Describe your sound<input id="instrumentPrompt" type="text" maxlength="100" placeholder="Warm soulful keys, deep log drum…"></label>
+        <div class="music-settings"><label class="field">Family<select id="instrumentFamily"><option value="keys">Keys</option><option value="pluck">Plucked strings</option><option value="bass">Bass</option><option value="bell">Mallet / bell</option><option value="pad">Warm pad</option><option value="drum">Percussion</option></select></label><label class="field">Character<select id="instrumentCharacter"><option value="warm">Warm</option><option value="bright">Bright</option><option value="soft">Soft</option><option value="punchy">Punchy</option><option value="dark">Deep / dark</option></select></label></div>
+        <div class="language-actions"><button id="buildInstrumentBtn" class="small-action" type="button">Build sound</button><button id="previewCustomBtn" class="small-action" type="button" disabled>▶ Preview</button><button id="saveInstrumentBtn" class="small-action" type="button" disabled>♡ Save</button></div>
+        <p id="builderStatus" class="micro-copy" aria-live="polite">Rule-based local sound design. This is not a neural AI instrument generator.</p><div id="savedInstrumentList" class="saved-instruments"></div>
+      </details>
       <div class="ai-engine-card">
         <div class="ai-icon">AI</div>
         <div><b>AI MUSIC GENERATOR</b><p>IZWI JAM uses the free, open-source Magenta MusicVAE model to generate original multi-instrument musical parts, then renders and mixes them with your vocal.</p></div>
