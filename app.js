@@ -106,21 +106,29 @@ $('bpm').addEventListener('input', () => {
 });
 
 function addTone(ctx, destination, frequency, start, duration, wave, gain, decay = true) {
-  const oscillator = ctx.createOscillator();
+  // Additive, filtered tones create a fuller musical voice than a bare oscillator beep.
+  const voice = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(Math.min(9000, frequency * 9), start);
+  filter.Q.value = 0.65;
   const envelope = ctx.createGain();
-  oscillator.type = wave;
-  oscillator.frequency.setValueAtTime(frequency, start);
   envelope.gain.setValueAtTime(0.0001, start);
-  envelope.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + 0.02);
-  if (decay) {
-    envelope.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.04, duration));
-  } else {
-    envelope.gain.setValueAtTime(gain, start + Math.max(0.04, duration - 0.04));
-    envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  }
-  oscillator.connect(envelope).connect(destination);
-  oscillator.start(start);
-  oscillator.stop(start + duration + 0.025);
+  envelope.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + 0.035);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.08, duration));
+  const partials = wave === 'triangle' ? [[1,1],[2,.28],[3,.10]] :
+    wave === 'sawtooth' ? [[1,.65],[2,.28],[3,.16],[4,.08]] : [[1,1],[2,.12]];
+  partials.forEach(([multiple, level]) => {
+    const osc = ctx.createOscillator();
+    const partialGain = ctx.createGain();
+    osc.type = wave === 'sine' ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(frequency * multiple, start);
+    partialGain.gain.value = level;
+    osc.connect(partialGain).connect(voice);
+    osc.start(start);
+    osc.stop(start + duration + 0.04);
+  });
+  voice.connect(filter).connect(envelope).connect(destination);
 }
 
 async function previewInstrument(name) {
@@ -129,13 +137,13 @@ async function previewInstrument(name) {
     const now = ctx.currentTime + 0.04;
     const root = midiHz(60);
     if (name === 'piano') {
-      [0, 4, 7].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.16, 0.85, 'triangle', 0.11));
+      [0, 4, 7].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.16, 1.05, 'triangle', 0.22));
     } else if (name === 'guitar') {
-      [0, 7, 12, 7].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.13, 0.65, 'sawtooth', 0.035));
+      [0, 7, 12, 7].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.13, 0.72, 'sawtooth', 0.10));
     } else if (name === 'bass') {
-      [0, 0, 7].forEach((step, index) => addTone(ctx, ctx.destination, midiHz(40 + step), now + index * 0.25, 0.22, 'sine', 0.18));
+      [0, 0, 7].forEach((step, index) => addTone(ctx, ctx.destination, midiHz(40 + step), now + index * 0.25, 0.30, 'sine', 0.26));
     } else if (name === 'marimba') {
-      [0, 4, 7, 12].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.19, 0.42, 'sine', 0.12));
+      [0, 4, 7, 12].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.19, 0.52, 'sine', 0.22));
     } else if (name === 'drums') {
       for (let beat = 0; beat < 4; beat++) {
         const at = now + beat * 0.24;
@@ -144,7 +152,7 @@ async function previewInstrument(name) {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(110, at);
         osc.frequency.exponentialRampToValueAtTime(38, at + 0.13);
-        gain.gain.setValueAtTime(0.28, at);
+        gain.gain.setValueAtTime(0.48, at);
         gain.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
         osc.connect(gain).connect(ctx.destination);
         osc.start(at);
@@ -311,7 +319,7 @@ function addDrumHit(ctx, when, type) {
   } else {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(type === 'snare' ? 190 : 800, when);
-    gain.gain.setValueAtTime(type === 'snare' ? 0.09 : 0.025, when);
+    gain.gain.setValueAtTime(type === 'snare' ? 0.22 : 0.10, when);
     gain.gain.exponentialRampToValueAtTime(0.001, when + 0.07);
     osc.connect(gain).connect(ctx.destination);
     osc.start(when);
