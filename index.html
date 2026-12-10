@@ -45,6 +45,20 @@
         <label class="instrument"><input type="checkbox" value="bass"><span>🎸</span><b>Bass</b></label>
         <label class="instrument"><input type="checkbox" value="drums"><span>🥁</span><b>Drums</b></label>
         <label class="instrument"><input type="checkbox" value="marimba"><span>🪇</span><b>Marimba</b></label>
+        <label class="instrument"><input type="checkbox" value="custom"><span>✦</span><b>My sound</b></label>
+      </div>
+      <div class="instrument-builder">
+        <div class="builder-heading"><span class="builder-spark">✦</span><div><b>AI Instrument Builder</b><small>Describe a sound. IZWI JAM builds a playable sound recipe on your phone.</small></div></div>
+        <label class="builder-prompt">Describe your instrument
+          <input id="instrumentPrompt" type="text" maxlength="100" placeholder="e.g. warm soulful electric piano, deep rounded log drum">
+        </label>
+        <div class="builder-controls">
+          <label>Instrument family<select id="instrumentFamily"><option value="keys">Keys</option><option value="pluck">Plucked strings</option><option value="bass">Bass</option><option value="bell">Mallet / bell</option><option value="pad">Warm pad</option><option value="drum">Percussion</option></select></label>
+          <label>Character<select id="instrumentCharacter"><option value="warm">Warm</option><option value="bright">Bright</option><option value="soft">Soft</option><option value="punchy">Punchy</option><option value="dark">Deep / dark</option></select></label>
+        </div>
+        <div class="builder-actions"><button id="buildInstrumentBtn" class="button primary" type="button">✦ Build my instrument</button><button id="previewCustomBtn" class="button secondary" type="button" disabled>▶ Preview</button><button id="saveInstrumentBtn" class="button secondary" type="button" disabled>♡ Save instrument</button></div>
+        <p id="builderStatus" class="hint" aria-live="polite">This free first version uses local sound design recipes. It does not send your prompt or audio to a server.</p>
+        <div id="savedInstrumentList" class="saved-instruments" aria-live="polite"></div>
       </div>
       <div class="settings-grid">
         <label class="wide">Music style<select id="genre">
