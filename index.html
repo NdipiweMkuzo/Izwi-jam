@@ -28,7 +28,12 @@
       <input id="audioFile" type="file" accept="audio/*" hidden>
       <div class="record-row"><button id="recordBtn" class="button secondary" type="button">● Record vocals</button><span id="recordStatus" class="hint" aria-live="polite">Microphone ready when you are</span></div>
       <div id="fileInfo" class="file-info" hidden></div>
-      <audio id="vocalAudio" controls hidden></audio>
+      <audio id="vocalAudio" controls hidden></audio>\n      <div class="analysis-tools">
+        <button id="analyseBtn" class="button secondary" type="button" disabled>⌁ Analyse vocal tempo</button>
+        <button id="enhanceBtn" class="button secondary" type="button" disabled>✦ Clean up vocals</button>
+      </div>
+      <p id="analysisStatus" class="hint" aria-live="polite">Upload or record vocals to analyse the tempo and improve the vocal balance.</p>
+
     </section>
 
     <section class="panel">
