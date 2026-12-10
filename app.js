@@ -906,6 +906,10 @@ $('exportBtn').addEventListener('click', async () => {
     makeTrack(vocalBuffer,Number($('voiceLevel').value),Number($('voicePan').value),$('muteVoice').checked);
     makeTrack(backingBuffer,Number($('backLevel').value),Number($('backPan').value),$('muteBacking').checked);
     const mixed = await offline.startRendering();
+    let outputPeak=0;
+    for(let channel=0;channel<mixed.numberOfChannels;channel++){const samples=mixed.getChannelData(channel);for(let i=0;i<samples.length;i++)outputPeak=Math.max(outputPeak,Math.abs(samples[i]));}
+    const peakTarget=preset==='loud'?.97:preset==='warm'?.88:.92;
+    if(outputPeak>0.00001){const scale=Math.min(4,peakTarget/outputPeak);for(let channel=0;channel<mixed.numberOfChannels;channel++){const samples=mixed.getChannelData(channel);for(let i=0;i<samples.length;i++)samples[i]*=scale;}}
     const blob = wavBlob(mixed);
     try { await saveSongToLibrary(blob); } catch (libraryError) { console.warn('Could not save to local library', libraryError); }
     const url = URL.createObjectURL(blob);
@@ -1123,7 +1127,7 @@ $('aceConnectBtn').addEventListener('click',async()=>{
     aceConnected=aceLoadedModels.length>0;
     if(!aceConnected){
       status.textContent='Server online · no loaded music model found';
-      status.classList.remove('connected');
+      status.classList.remove('connected');$('aceGenerateBtn').disabled=true;
       setStatus('The AI server is reachable, but no loaded music model was reported. Load a model on the server.');
     }else{
       status.textContent='Connected · '+aceLoadedModels.join(', ');
