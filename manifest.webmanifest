@@ -1,10 +1,13 @@
 {
-  "name": "IZWI JAM Music Studio",
+  "name": "IZWI JAM — Your voice. Your music.",
   "short_name": "IZWI JAM",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#05080d",
-  "theme_color": "#05080d",
-  "description": "Your voice. Your sound. A free music studio for singers and songwriters.",
-  "icons": []
+  "background_color": "#080b12",
+  "theme_color": "#080b12",
+  "description": "A free, mobile-first AI-assisted music studio with isiXhosa and isiZulu lyric tools.",
+  "icons": [
+    {"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
 }

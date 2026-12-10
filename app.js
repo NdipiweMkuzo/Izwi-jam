@@ -25,7 +25,17 @@ const durationText = seconds => {
 };
 
 function setStatus(message) {
-  $('mixStatus').textContent = message;
+  const status = $('mixStatus');
+  if (status) status.textContent = message;
+  const bar = $('generationProgress');
+  if (bar) {
+    const lower = String(message).toLowerCase();
+    if (/ready|stopped|failed|could not|error/.test(lower)) bar.style.width = /ready/.test(lower) ? '100%' : '4%';
+    else if (/download|load|initialis|initializ/.test(lower)) bar.style.width = '24%';
+    else if (/compos|generat|arrang|bar /.test(lower)) bar.style.width = '68%';
+    else if (/mix|prepar/.test(lower)) bar.style.width = '88%';
+    else bar.style.width = '8%';
+  }
 }
 
 function getAudioContext() {
@@ -732,7 +742,7 @@ async function renderAiBacking(ctx,durationSeconds,config,onProgress) {
   for(let bar=0;bar<bars;bar++){
     const sequence=aiBars[bar%aiBars.length];
     const stepsPerQuarter=sequence.quantizationInfo?.stepsPerQuarter||24;
-    const secondsPerStep=secondsPerBeat*4/stepsPerQuarter;
+    const secondsPerStep=secondsPerBeat/stepsPerQuarter;
     const tracks=new Map();
     sequence.notes.forEach(note=>{
       const trackIndex=Number.isInteger(note.instrument)?note.instrument:0;
@@ -924,3 +934,77 @@ async function renderSongLibrary(){
   }catch(error){holder.textContent='Your browser could not open the local song library.';console.warn(error);}
 }
 renderSongLibrary();
+
+
+// isiXhosa / isiZulu starter dictionary and optional browser speech recognition.
+// Recognition is supplied by the browser; availability and accuracy vary by device.
+const izwiWords = [
+  {en:'voice',xh:'ilizwi',zu:'izwi'},
+  {en:'music',xh:'umculo',zu:'umculo'},
+  {en:'song',xh:'ingoma',zu:'ingoma'},
+  {en:'love',xh:'uthando',zu:'uthando'},
+  {en:'heart',xh:'intliziyo',zu:'inhliziyo'},
+  {en:'friend',xh:'umhlobo',zu:'umngane'},
+  {en:'peace',xh:'uxolo',zu:'ukuthula'},
+  {en:'strength',xh:'amandla',zu:'amandla'},
+  {en:'hope',xh:'ithemba',zu:'ithemba'},
+  {en:'dance',xh:'umdaniso',zu:'umdanso'},
+  {en:'sing',xh:'cula',zu:'cula'},
+  {en:'let us sing',xh:'masicule',zu:'masicule'},
+  {en:'I love you',xh:'ndiyakuthanda',zu:'ngiyakuthanda'},
+  {en:'thank you',xh:'enkosi',zu:'ngiyabonga'},
+  {en:'good morning',xh:'molweni',zu:'sawubona'}
+];
+function renderDictionary(query='') {
+  const holder=$('dictionaryResults');
+  if(!holder)return;
+  const q=String(query).trim().toLocaleLowerCase();
+  const matches=izwiWords.filter(item=>!q||[item.en,item.xh,item.zu].some(value=>value.toLocaleLowerCase().includes(q))).slice(0,12);
+  holder.textContent='';
+  if(!matches.length){holder.textContent='No match in this starter word list yet.';return;}
+  matches.forEach(item=>{
+    const row=document.createElement('div');row.className='dictionary-item';
+    const en=document.createElement('b');en.textContent=item.en;
+    const xh=document.createElement('span');xh.textContent='XH: '+item.xh;
+    const zu=document.createElement('small');zu.textContent='ZU: '+item.zu;
+    row.append(en,xh,zu);holder.appendChild(row);
+  });
+}
+if($('dictionarySearch')){
+  $('dictionarySearch').addEventListener('input',()=>renderDictionary($('dictionarySearch').value));
+  renderDictionary();
+}
+let izwiRecognition=null;
+$('speechToTextBtn')?.addEventListener('click',()=>{
+  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SpeechRecognition){
+    $('analysisStatus').textContent='Speech recognition is not available in this browser. You can still type your lyrics above.';
+    $('mixStatus').textContent='Try Chrome on Android with microphone permission enabled for voice-to-text.';
+    return;
+  }
+  if(izwiRecognition){try{izwiRecognition.stop();}catch(_){}}
+  izwiRecognition=new SpeechRecognition();
+  izwiRecognition.lang=$('voiceLanguage').value;
+  izwiRecognition.continuous=true;
+  izwiRecognition.interimResults=false;
+  izwiRecognition.onstart=()=>{
+    $('speechToTextBtn').disabled=true;
+    $('stopSpeechBtn').disabled=false;
+    $('analysisStatus').textContent='Listening for lyrics in '+$('voiceLanguage').selectedOptions[0].text+'…';
+  };
+  izwiRecognition.onresult=event=>{
+    let transcript='';
+    for(let i=event.resultIndex;i<event.results.length;i++) if(event.results[i].isFinal) transcript+=event.results[i][0].transcript+' ';
+    if(transcript){const field=$('lyricsText');field.value+=(field.value?' ':'')+transcript.trim();}
+  };
+  izwiRecognition.onerror=event=>{
+    $('analysisStatus').textContent='Speech recognition issue: '+event.error+'. You can type your lyrics instead.';
+  };
+  izwiRecognition.onend=()=>{
+    $('speechToTextBtn').disabled=false;
+    $('stopSpeechBtn').disabled=true;
+    if($('analysisStatus')) $('analysisStatus').textContent='Voice typing stopped. Please review the spelling of your lyrics.';
+  };
+  try{izwiRecognition.start();}catch(error){$('analysisStatus').textContent='Could not start speech recognition: '+error.message;}
+});
+$('stopSpeechBtn')?.addEventListener('click',()=>{if(izwiRecognition)izwiRecognition.stop();});
