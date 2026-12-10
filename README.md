@@ -7,7 +7,7 @@ IZWI JAM is a free, Android-first AI recording studio. The approved visual desig
 - Two-track project workspace: vocal and generated backing.
 - Waveform displays for both tracks.
 - Non-destructive start/end trim, fade-in, fade-out, track mute, stereo pan and independent vocal/backing volume.
-- Local vocal peak normalisation, playback and stereo WAV mixdown.
+- Local vocal peak normalisation, playback and stereo WAV mixdown.\n- Master-bus compressor profiles (balanced, warm, loud) and final peak normalisation. This is conventional local DSP, not neural AI mastering.
 - Local IndexedDB song library.
 - Starter isiXhosa / isiZulu music vocabulary and browser speech recognition where supported.
 - PWA installation and cache refresh.
@@ -25,7 +25,7 @@ The studio includes a client adapter for the ACE-Step REST API:
 - Poll: `POST /query_result`
 - Download: the returned `/v1/audio` resource
 
-Track-aware Complete, Lego and Extract tasks require the ACE-Step Base model (`acestep-v15-base`); Turbo and SFT do not support them. The adapter checks loaded models before enabling generation. The adapter passes `complete_track_classes` for Complete and `track_name` for Lego/Extract.
+Track-aware Complete, Lego and Extract tasks require the ACE-Step Base model (`acestep-v15-base`); Turbo and SFT do not support them. The adapter checks loaded model capabilities before enabling each task. Complete, Lego and Extract require the Base model; Cover and Repaint can use other loaded ACE-Step models. The adapter passes `complete_track_classes` for Complete and `track_name` for Lego/Extract. Repaint sends its selected time range.
 
 **No ACE-Step server is bundled or hosted by this static website.** A remote GPU server must be configured by entering its HTTPS URL in the studio. It must allow browser CORS requests and accept the documented REST API. If authentication is enabled, a key can be entered for the current browser session; it is not saved in the project. The vocal recording is uploaded to that server for processing. Do not connect to a server you do not trust.
 
