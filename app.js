@@ -145,6 +145,7 @@ const GM_INSTRUMENTS = {
 };
 let soundfontLoaderPromise = null;
 const soundfontCache = new WeakMap();
+const instrumentMasterCache = new WeakMap();
 function loadSoundfontLibrary() {
   if (window.Soundfont && (window.Soundfont.instrument || typeof window.Soundfont === 'function')) return Promise.resolve();
   if (soundfontLoaderPromise) return soundfontLoaderPromise;
@@ -157,22 +158,40 @@ function loadSoundfontLibrary() {
   });
   return soundfontLoaderPromise;
 }
+function getInstrumentMaster(ctx) {
+  let master=instrumentMasterCache.get(ctx);
+  if(!master) {
+    const compressor=ctx.createDynamicsCompressor();
+    compressor.threshold.value=-10;
+    compressor.knee.value=18;
+    compressor.ratio.value=4;
+    compressor.attack.value=0.004;
+    compressor.release.value=0.22;
+    compressor.connect(ctx.destination);
+    master=compressor;
+    instrumentMasterCache.set(ctx,master);
+  }
+  return master;
+}
 async function getSampledInstrument(ctx, name) {
   await loadSoundfontLibrary();
   let contextCache=soundfontCache.get(ctx);
   if(!contextCache){contextCache=new Map();soundfontCache.set(ctx,contextCache);}
   if(contextCache.has(name)) return contextCache.get(name);
   const factory=window.Soundfont.instrument || window.Soundfont;
-  const pending=factory(ctx,name,{soundfont:'FluidR3_GM',format:'mp3',destination:ctx.destination});
+  const bus=ctx.createGain();
+  bus.gain.value=1.65;
+  bus.connect(getInstrumentMaster(ctx));
+  const pending=factory(ctx,name,{soundfont:'MusyngKite',format:'mp3',destination:bus,gain:1.0});
   contextCache.set(name,pending);
   try { const instrument=await pending; contextCache.set(name,instrument); return instrument; }
-  catch(error){contextCache.delete(name);throw error;}
+  catch(error){try{bus.disconnect();}catch(_){} contextCache.delete(name);throw error;}
 }
 const SAMPLE_NOTE_SET=[36,40,43,47,48,52,55,59,60,64,67,71,72,76,79,83,84,88];
 function chordNotes(chordRoot, quality) { return quality==='min'?[0,3,7]:[0,4,7]; }
 function scheduleSample(player,note,when,duration,gain=.7) {
   const safeNote=Math.max(28,Math.min(92,Math.round(note)));
-  player.play(safeNote,when,{duration,gain,release:0.12});
+  player.play(safeNote,when,{duration,gain:Math.min(1,gain*1.35),release:0.16});
 }
 async function renderSampledBacking(ctx,durationSeconds,config) {
   const bpm=config.bpm, beat=60/bpm, barLength=beat*4;
@@ -559,6 +578,22 @@ renderSavedInstruments();
 
 
 
+function normalizeBackingBuffer(buffer,targetPeak=0.88) {
+  let peak=0;
+  for(let channel=0;channel<buffer.numberOfChannels;channel++) {
+    const data=buffer.getChannelData(channel);
+    for(let i=0;i<data.length;i++) peak=Math.max(peak,Math.abs(data[i]));
+  }
+  if(peak<0.00001) return buffer;
+  const multiplier=Math.min(4,targetPeak/peak);
+  if(multiplier>1.01) {
+    for(let channel=0;channel<buffer.numberOfChannels;channel++) {
+      const data=buffer.getChannelData(channel);
+      for(let i=0;i<data.length;i++) data[i]=Math.max(-0.98,Math.min(0.98,data[i]*multiplier));
+    }
+  }
+  return buffer;
+}
 async function previewSelectedStyle() {
   const button=$('previewStyleBtn');
   try {
@@ -568,7 +603,7 @@ async function previewSelectedStyle() {
     if(!Offline) throw new Error('Offline audio is not supported in this browser.');
     const ctx=new Offline(2,Math.ceil((duration+.3)*44100),44100);
     await renderSampledBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected:['piano','guitar','bass','drums']});
-    const demo=await ctx.startRendering();
+    const demo=normalizeBackingBuffer(await ctx.startRendering());
     const live=await unlockAudio(),source=live.createBufferSource();
     source.buffer=demo;source.connect(live.destination);source.start();
     setStatus('Playing a sampled '+$('genre').selectedOptions[0].text+' arrangement preview.');
@@ -617,7 +652,7 @@ $('generateBtn').addEventListener('click', async () => {
     if(!Offline)throw new Error('Offline audio processing is not supported by this browser.');
     const ctx=new Offline(2,Math.ceil((duration+.5)*vocalBuffer.sampleRate),vocalBuffer.sampleRate);
     await renderSampledBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected});
-    backingBuffer=await ctx.startRendering();
+    backingBuffer=normalizeBackingBuffer(await ctx.startRendering());
     $('exportBtn').disabled=false;$('playBtn').disabled=false;
     setStatus('Your sampled backing arrangement is ready. Press Play mix to hear it with your vocal, or Export WAV to save the song.');
   } catch(error) {
