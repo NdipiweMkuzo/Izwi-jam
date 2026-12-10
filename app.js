@@ -96,11 +96,12 @@ async function loadAudioFile(file) {
     $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
     vocalBuffer = decoded;
     backingBuffer = null;
-    $('exportBtn').disabled = true;
+    trimStartSeconds = 0; trimEndSeconds = decoded.duration;
+    initialiseEditor(decoded.duration);
+    $('exportBtn').disabled = false;
     $('playBtn').disabled = false;
+    $('aceGenerateBtn').disabled = !aceConnected;
     $('fileInfo').hidden = false;
-    $('analyseBtn').disabled = false;
-    $('enhanceBtn').disabled = false;
     $('analyseBtn').disabled = false;
     $('enhanceBtn').disabled = false;
     $('fileInfo').textContent = file.name + ' · ' + durationText(decoded.duration);
