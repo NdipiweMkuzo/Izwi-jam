@@ -16,7 +16,7 @@
     <button class="menu-button" type="button" aria-label="Open studio navigation" onclick="document.getElementById('studioNav').classList.toggle('nav-open')">☰</button>
   </header>
   <nav class="studio-nav" id="studioNav" aria-label="Main navigation">
-    <a href="#home">Studio</a><a href="#create">Instruments</a><a href="#language">isiXhosa &amp; isiZulu</a><a href="#mix">My Song</a>
+    <a href="#home">Studio</a><a href="#create">Instruments</a><a href="#editor">Edit Tracks</a><a href="#language">isiXhosa &amp; isiZulu</a><a href="#mix">My Song</a>
   </nav>
 
   <main>
@@ -113,6 +113,25 @@
         <div id="dictionaryResults" class="dictionary-results" aria-live="polite"></div>
         <small class="micro-copy">A starter phrasebook, not a complete dictionary. Speech recognition depends on browser and language support; review dictated lyrics before using them.</small>
       </div>
+    </section>
+
+    <section class="studio-card editor-card" id="editor">
+      <div class="studio-heading"><div><span class="eyebrow">03 / MULTITRACK EDITOR</span><h2>Arrange your recording</h2><p>Trim your song, shape the mix and prepare your final export.</p></div><span class="hint-bubble">EDIT YOUR AUDIO</span></div>
+      <div class="timeline-head"><b>PROJECT TIMELINE</b><span id="timelineDuration">No audio loaded</span></div>
+      <div class="wave-track"><div class="wave-label"><b>🎙 VOCAL</b><span id="vocalTrackTime">Waiting for recording</span></div><canvas id="vocalWaveform" height="76" aria-label="Vocal waveform"></canvas></div>
+      <div class="wave-track"><div class="wave-label"><b>♫ BACKING</b><span id="backingTrackTime">Generate a backing track</span></div><canvas id="backingWaveform" height="76" aria-label="Backing track waveform"></canvas></div>
+      <div class="editor-controls">
+        <div class="editor-control"><label for="trimStart">Start point <output id="trimStartOut">0:00</output></label><input id="trimStart" type="range" min="0" max="1" step=".01" value="0"></div>
+        <div class="editor-control"><label for="trimEnd">End point <output id="trimEndOut">0:00</output></label><input id="trimEnd" type="range" min="1" max="1" step=".01" value="1"></div>
+        <div class="editor-control"><label for="fadeIn">Fade in <output id="fadeInOut">0.0s</output></label><input id="fadeIn" type="range" min="0" max="8" step=".1" value="0"></div>
+        <div class="editor-control"><label for="fadeOut">Fade out <output id="fadeOutOut">0.0s</output></label><input id="fadeOut" type="range" min="0" max="8" step=".1" value="0"></div>
+      </div>
+      <div class="track-mix">
+        <div><b>Vocal track</b><label class="mute-toggle"><input id="muteVoice" type="checkbox"> Mute</label><label class="field">Pan <input id="voicePan" type="range" min="-100" max="100" value="0"></label></div>
+        <div><b>Backing track</b><label class="mute-toggle"><input id="muteBacking" type="checkbox"> Mute</label><label class="field">Pan <input id="backPan" type="range" min="-100" max="100" value="0"></label></div>
+      </div>
+      <div class="editor-actions"><button id="resetTrimBtn" class="small-action" type="button" disabled>↺ Reset edits</button><button id="normaliseBtn" class="small-action" type="button" disabled>◉ Normalise vocal</button></div>
+      <p class="micro-copy">Edits are non-destructive until export. The timeline currently edits the vocal and generated backing as two aligned tracks; additional independent stems are part of the next stage.</p>
     </section>
 
     <section class="studio-card" id="mix">
