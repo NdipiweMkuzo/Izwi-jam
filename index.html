@@ -92,7 +92,7 @@
       </div>
       <div class="ace-engine" id="aceEngine">
         <div class="ace-engine-title"><span class="ai-icon">AI</span><div><b>CONNECT THE AI PRODUCER</b><small>ACE-Step 1.5 · full audio generation and vocal completion</small></div></div>
-        <p class="micro-copy">Connect an ACE-Step 1.5 server running the Base/SFT model. This sends your vocal to that server for processing. The server must be reachable over HTTPS and allow browser requests (CORS).</p>
+        <p class="micro-copy">Connect an ACE-Step 1.5 server running the Base model. This sends your vocal to that server for processing. The server must be reachable over HTTPS and allow browser requests (CORS).</p>
         <label class="field full">AI engine server URL<input id="aceServerUrl" type="url" inputmode="url" placeholder="https://your-ace-step-server.example"></label>
         <label class="field full">Server API key (optional)<input id="aceApiKey" type="password" autocomplete="off" placeholder="Only if your server requires a key"></label>
         <div class="ace-connect-row"><button id="aceConnectBtn" class="small-action" type="button">↔ Test connection</button><span id="aceConnectionStatus" aria-live="polite">Not connected</span></div>
@@ -106,7 +106,7 @@
         <label class="field full">AI accompaniment layers<select id="aceLayers" multiple size="4"><option value="drums" selected>Drums</option><option value="bass" selected>Bass</option><option value="guitar" selected>Guitar</option><option value="keyboard" selected>Keyboard / piano</option><option value="strings">Strings</option><option value="percussion">Percussion</option><option value="brass">Brass</option><option value="woodwinds">Woodwinds</option><option value="synth">Synth</option></select><small class="micro-copy">On Android, tap to select multiple layers.</small></label>
         <button id="aceGenerateBtn" class="generate-button ace-generate" type="button" disabled>✦ GENERATE WITH AI PRODUCER</button>
         <div id="aceResultPanel" hidden class="ace-result"><b>Your AI-produced version</b><audio id="aceResultAudio" controls></audio><a id="aceDownloadLink" class="download-button" download="izwi-jam-ai-production.wav">↓ Download AI production</a></div>
-        <p class="micro-copy">ACE-Step Complete is a real audio-generation task for adding accompaniment to a vocal recording. It requires a Base/SFT model; the Turbo model does not support this task. Generated output is a completed mix, not yet separate editable instrument stems.</p>
+        <p class="micro-copy">ACE-Step Complete is a real audio-generation task for adding accompaniment to a vocal recording. Track-aware tasks require the ACE-Step Base model; Turbo and SFT do not support Complete, Lego or Extract. Generated output is a completed mix, not yet separate editable instrument stems.</p>
       </div>
       <div class="generate-actions">
         <button id="previewStyleBtn" class="preview-button" type="button">▶ Preview sound</button>
