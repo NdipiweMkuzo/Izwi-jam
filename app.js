@@ -1246,3 +1246,27 @@ async function combineBackingLayers(existingBuffer,newLayer){
   });
   return normalizeBackingBuffer(await offline.startRendering(),.88);
 }
+
+const openAiProducerButton=$('openAiProducerBtn');
+const closeAiProducerButton=$('closeAiProducerBtn');
+const aiProducerModal=$('aiProducerModal');
+if(openAiProducerButton&&aiProducerModal){
+  openAiProducerButton.addEventListener('click',()=>{
+    const frame=$('aiProducerFrame');
+    if(!frame.src)frame.src='https://ace-music-ace-step-v1-5.hf.space/';
+    aiProducerModal.hidden=false;
+    document.body.classList.add('ai-producer-open');
+  });
+}
+if(closeAiProducerButton&&aiProducerModal){
+  closeAiProducerButton.addEventListener('click',()=>{
+    aiProducerModal.hidden=true;
+    document.body.classList.remove('ai-producer-open');
+  });
+}
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&aiProducerModal&&!aiProducerModal.hidden){
+    aiProducerModal.hidden=true;
+    document.body.classList.remove('ai-producer-open');
+  }
+});
