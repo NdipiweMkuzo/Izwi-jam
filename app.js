@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 
 let vocalBuffer = null;
-let backingBuffer = null;
+let backingBuffer = null;\nlet aceGeneratedBuffer = null;\nlet aceGeneratedUrl = null;
 let vocalUrl = null;
 let audioCtx = null;
 let backingSource = null;\nlet vocalPlaybackSource = null;\nlet vocalPlaybackGain = null;\nlet trimStartSeconds = 0;\nlet trimEndSeconds = 0;
@@ -1084,3 +1084,89 @@ $('normaliseBtn').addEventListener('click',()=>{
   offline.startRendering().then(buffer=>{vocalBuffer=buffer;drawWaveform($('vocalWaveform'),vocalBuffer);$('analysisStatus').textContent='Vocal peak normalised locally. Review the level; this is not AI restoration.';setStatus('Vocal normalisation applied.');}).catch(error=>setStatus('Normalisation failed: '+error.message));
 });
 window.addEventListener('resize',()=>{if(vocalBuffer)drawWaveform($('vocalWaveform'),vocalBuffer);if(backingBuffer)drawWaveform($('backingWaveform'),backingBuffer);});
+
+
+// ===== ACE-Step remote AI producer integration =====
+// Connects to the documented ACE-Step REST API; the model itself runs on a remote GPU server.
+function aceBase(){return $('aceServerUrl').value.trim().replace(/\/+$/,'');}
+function aceHeaders(json=false){const headers={};if(json)headers['Content-Type']='application/json';const key=$('aceApiKey').value.trim();if(key)headers.Authorization='Bearer '+key;return headers;}
+async function aceRequest(path,options={}){
+  const base=aceBase();if(!base)throw new Error('Enter your ACE-Step server URL first.');
+  const response=await fetch(base+path,{...options,headers:{...aceHeaders(false),...(options.headers||{})}});
+  if(!response.ok)throw new Error('AI server returned HTTP '+response.status+'. Check the server address, API key and server logs.');
+  return response;
+}
+$('aceConnectBtn').addEventListener('click',async()=>{
+  const button=$('aceConnectBtn'),status=$('aceConnectionStatus');
+  button.disabled=true;status.textContent='Checking AI server…';status.classList.remove('connected');
+  try{
+    const response=await aceRequest('/health');
+    const data=await response.json();
+    if(data.error)throw new Error(data.error);
+    status.textContent='Connected · '+(data.data?.service||'ACE-Step API');
+    status.classList.add('connected');$('aceGenerateBtn').disabled=!vocalBuffer;
+    setStatus('ACE-Step AI producer is connected. Upload or record a vocal to generate accompaniment.');
+  }catch(error){status.textContent=error.message;setStatus('AI connection failed: '+error.message);}
+  finally{button.disabled=false;}
+});
+$('aceServerUrl').addEventListener('input',()=>{$('aceGenerateBtn').disabled=true;$('aceConnectionStatus').textContent='Connection not tested';$('aceConnectionStatus').classList.remove('connected');});
+$('aceApiKey').addEventListener('input',()=>{$('aceGenerateBtn').disabled=true;$('aceConnectionStatus').textContent='Connection not tested';$('aceConnectionStatus').classList.remove('connected');});
+async function generateWithAceStep(){
+  if(!vocalBuffer)throw new Error('Record or upload your vocal first.');
+  if(!aceBase())throw new Error('Connect an ACE-Step server first.');
+  const layers=[...$('aceLayers').selectedOptions].map(option=>option.value);
+  if(!layers.length)throw new Error('Select at least one accompaniment layer.');
+  const prompt=$('acePrompt').value.trim()||'Create a musical accompaniment around the uploaded lead vocal. Keep the original vocal and do not add a new lead singer.';
+  const instruction='Complete the input vocal recording with '+layers.join(', ')+'. Generate instrumental accompaniment only; preserve and support the original lead vocal. '+prompt;
+  const form=new FormData();
+  form.append('task_type','complete');
+  form.append('src_audio',wavBlob(vocalBuffer),'izwi-jam-vocal.wav');
+  form.append('instruction',instruction);
+  form.append('caption',prompt);
+  form.append('audio_format','wav');
+  form.append('bpm',String(Number($('bpm').value)));
+  form.append('key_scale',$('key').value+' Major');
+  form.append('thinking','false');
+  form.append('inference_steps','8');
+  setStatus('Uploading your vocal securely to the connected AI server…');
+  const submitted=await aceRequest('/release_task',{method:'POST',body:form});
+  const payload=await submitted.json();
+  if(payload.error)throw new Error(payload.error);
+  const taskId=payload.data?.task_id;
+  if(!taskId)throw new Error('AI server did not return a task ID.');
+  let completed=null;
+  for(let attempt=0;attempt<180;attempt++){
+    await new Promise(resolve=>setTimeout(resolve,3000));
+    const response=await aceRequest('/query_result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task_id_list:[taskId]})});
+    const result=await response.json();
+    if(result.error)throw new Error(result.error);
+    const job=result.data?.[0];
+    if(!job)continue;
+    if(job.status===2)throw new Error(job.error||'The AI server could not complete this generation.');
+    if(job.status===1){
+      let parsed=job.result;
+      if(typeof parsed==='string'){try{parsed=JSON.parse(parsed);}catch(_){throw new Error('AI result could not be read.');}}
+      completed=Array.isArray(parsed)?parsed[0]:parsed;
+      break;
+    }
+    setStatus('AI producer is arranging your track… '+Math.min(99,Math.round((attempt+1)/180*100))+'%');
+  }
+  if(!completed?.file)throw new Error('AI generation timed out. The server may still be processing; please try again later.');
+  setStatus('Downloading your AI-produced track…');
+  const audioResponse=await aceRequest(completed.file.startsWith('http')?new URL(completed.file).pathname+new URL(completed.file).search:completed.file);
+  const blob=await audioResponse.blob();
+  const ctx=await unlockAudio();
+  aceGeneratedBuffer=await ctx.decodeAudioData(await blob.arrayBuffer());
+  if(aceGeneratedUrl)URL.revokeObjectURL(aceGeneratedUrl);
+  aceGeneratedUrl=URL.createObjectURL(blob);
+  $('aceResultAudio').src=aceGeneratedUrl;
+  $('aceDownloadLink').href=aceGeneratedUrl;
+  $('aceResultPanel').hidden=false;
+  setStatus('ACE-Step has produced a completed audio version. Listen, download it, then bring it into the editor for further work.');
+}
+$('aceGenerateBtn').addEventListener('click',async()=>{
+  const button=$('aceGenerateBtn');button.disabled=true;button.textContent='AI PRODUCER IS WORKING…';
+  try{await generateWithAceStep();}
+  catch(error){console.error(error);setStatus('AI producer could not finish: '+(error.message||'Unknown error'));}
+  finally{button.disabled=false;button.textContent='✦ GENERATE WITH AI PRODUCER';}
+});
