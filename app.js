@@ -655,9 +655,14 @@ async function loadAIMusicModel(onProgress) {
   if(magentaModelPromise)return magentaModelPromise;
   magentaModelPromise=(async()=>{
     onProgress('Loading TensorFlow.js and the Magenta AI engine…');
-    await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.18.0/dist/tf.min.js');
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@2.8.6/dist/tf.min.js');
     await loadScriptOnce('https://cdn.jsdelivr.net/npm/@magenta/music@1.23.1/es6/core.js');
     await loadScriptOnce('https://cdn.jsdelivr.net/npm/@magenta/music@1.23.1/es6/music_vae.js');
+    if(!window.tf)throw new Error('TensorFlow.js did not load.');
+    // Prefer WebGL on supported phones; TensorFlow.js falls back to CPU if
+    // WebGL is unavailable. Magenta 1.23.x is built against TF.js 2.x.
+    try { await window.tf.setBackend('webgl'); } catch (_) {}
+    await window.tf.ready();
     // Magenta's ES6 browser bundles expose the MusicVAE constructor as
     // the global namespace "music_vae" (not "mm").
     const MusicVAEClass=window.music_vae && window.music_vae.MusicVAE;
