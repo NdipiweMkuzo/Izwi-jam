@@ -5,7 +5,6 @@ let backingBuffer = null;
 let aceGeneratedBuffer = null;
 let aceGeneratedUrl = null;
 let aceConnected = false;
-let aceConnected = false;
 let vocalUrl = null;
 let audioCtx = null;
 let backingSource = null;
