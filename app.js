@@ -405,7 +405,7 @@ $('enhanceBtn').addEventListener('click', async () => {
 
 
 let customInstrument = null;
-const savedInstruments = (() => { try { return JSON.parse(localStorage.getItem('izwiJamInstruments') || '[]'); } catch (_) { return []; } })();
+const savedInstruments = (() => { try { const value = JSON.parse(localStorage.getItem('izwiJamInstruments') || '[]'); return Array.isArray(value) ? value.filter(item => item && typeof item === 'object' && typeof item.name === 'string' && Array.isArray(item.partials)) : []; } catch (_) { return []; } })();
 
 function makeInstrumentRecipe() {
   const prompt = ($('instrumentPrompt').value || '').toLowerCase();
@@ -565,7 +565,9 @@ $('generateBtn').addEventListener('click', async () => {
     const barLength = beat * 4;
     const bars = Math.ceil(vocalBuffer.duration / barLength);
     const length = Math.ceil((bars * barLength + 0.2) * 44100);
-    const offline = new OfflineAudioContext(2, length, 44100);
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Offline) throw new Error('Offline audio is not supported in this browser.');
+    const offline = new Offline(2, length, 44100);
     const keyOffset = noteMap[$('key').value];
     const progression = progressions[Number($('progression').value)] || progressions[0];
     const chordTones = quality => quality === 'min' ? [0, 3, 7] : [0, 4, 7];
@@ -738,3 +740,17 @@ $('exportBtn').addEventListener('click', async () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.warn));
 }
+
+
+// Visible startup and runtime diagnostics: never leave the studio silently unresponsive.
+window.addEventListener('error', event => {
+  console.error('IZWI JAM runtime error:', event.error || event.message);
+  const status = $('mixStatus');
+  if (status) status.textContent = 'A studio control encountered an error: ' + (event.message || 'Please reload the page.');
+});
+window.addEventListener('unhandledrejection', event => {
+  console.error('IZWI JAM audio error:', event.reason);
+  const status = $('mixStatus');
+  if (status) status.textContent = 'An audio operation failed: ' + ((event.reason && event.reason.message) || 'Please try again.');
+});
+if ($('mixStatus')) setStatus('Studio ready. Upload or record your voice, or preview a style to get started.');
