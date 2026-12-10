@@ -658,8 +658,11 @@ async function loadAIMusicModel(onProgress) {
     await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.18.0/dist/tf.min.js');
     await loadScriptOnce('https://cdn.jsdelivr.net/npm/@magenta/music@1.23.1/es6/core.js');
     await loadScriptOnce('https://cdn.jsdelivr.net/npm/@magenta/music@1.23.1/es6/music_vae.js');
-    if(!window.mm || !window.mm.MusicVAE)throw new Error('The AI music model did not initialise.');
-    const model=new window.mm.MusicVAE(AI_CHECKPOINT);
+    // Magenta's ES6 browser bundles expose the MusicVAE constructor as
+    // the global namespace "music_vae" (not "mm").
+    const MusicVAEClass=window.music_vae && window.music_vae.MusicVAE;
+    if(typeof MusicVAEClass!=='function')throw new Error('The Magenta MusicVAE engine did not initialise. Please reload and try again.');
+    const model=new MusicVAEClass(AI_CHECKPOINT);
     onProgress('Downloading the pretrained AI arrangement model (about 27 MB)…');
     await model.initialize();
     return model;
