@@ -1116,16 +1116,16 @@ $('aceConnectBtn').addEventListener('click',async()=>{
     const modelsResponse=await aceRequest('/v1/models');
     const modelsPayload=await modelsResponse.json();
     const models=modelsPayload.data?.models||[];
-    const compatible=models.filter(model=>!String(model.name||'').toLowerCase().includes('turbo'));
+    const compatible=models.filter(model=>String(model.name||'').toLowerCase().includes('base'));
     aceConnected=compatible.length>0;
     if(!aceConnected){
-      status.textContent='Server online · Base/SFT model required for vocal completion';
+      status.textContent='Server online · Base model required for track-aware AI operations';
       status.classList.remove('connected');$('aceGenerateBtn').disabled=true;
-      setStatus('The AI server is reachable, but its loaded model is Turbo. Load an ACE-Step Base or SFT model to use vocal completion.');
+      setStatus('The AI server is reachable, but track-aware operations require an ACE-Step Base model. Load acestep-v15-base on the server.');
     }else{
       status.textContent='Connected · '+compatible.map(model=>model.name).join(', ');
       status.classList.add('connected');$('aceGenerateBtn').disabled=!vocalBuffer;
-      setStatus('ACE-Step Base/SFT producer connected. Upload or record a vocal to generate accompaniment.');
+      setStatus('ACE-Step Base producer connected. Upload or record a vocal to generate accompaniment.');
     }
   }catch(error){aceConnected=false;$('aceGenerateBtn').disabled=true;status.textContent=error.message;setStatus('AI connection failed: '+error.message);}
   finally{button.disabled=false;}
@@ -1149,7 +1149,7 @@ async function generateWithAceStep(){
   const form=new FormData();
   form.append('task_type',task);
   form.append('src_audio',wavBlob(vocalBuffer),'izwi-jam-source.wav');
-  form.append('instruction',instruction);
+  form.append('instruction',instruction);\n  if(task==='complete')form.append('complete_track_classes',JSON.stringify(layers));\n  if(task==='lego'||task==='extract')form.append('track_name',target);
   form.append('caption',prompt);
   form.append('audio_format','wav');
   form.append('bpm',String(Number($('bpm').value)));
