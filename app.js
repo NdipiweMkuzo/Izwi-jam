@@ -1149,7 +1149,9 @@ async function generateWithAceStep(){
   const form=new FormData();
   form.append('task_type',task);
   form.append('src_audio',wavBlob(vocalBuffer),'izwi-jam-source.wav');
-  form.append('instruction',instruction);\n  if(task==='complete')form.append('complete_track_classes',JSON.stringify(layers));\n  if(task==='lego'||task==='extract')form.append('track_name',target);
+  form.append('instruction',instruction);
+  if(task==='complete')form.append('complete_track_classes',JSON.stringify(layers));
+  if(task==='lego'||task==='extract')form.append('track_name',target);
   form.append('caption',prompt);
   form.append('audio_format','wav');
   form.append('bpm',String(Number($('bpm').value)));
