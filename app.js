@@ -341,6 +341,7 @@ $('generateBtn').addEventListener('click', async () => {
     stopAll();
     setStatus('Creating your backing track on this device…');
     const bpm = Number($('bpm').value);
+    const genre = $('genre') ? $('genre').value : 'afropop';
     const beat = 60 / bpm;
     const barLength = beat * 4;
     const bars = Math.ceil(vocalBuffer.duration / barLength);
@@ -374,10 +375,12 @@ $('generateBtn').addEventListener('click', async () => {
         }
       }
       if (selected.includes('bass')) {
-        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
-          if (beatIndex === 1 || beatIndex === 3) continue;
-          addTone(offline, offline.destination, midiHz(chordRoot - 12), start + beatIndex * beat, beat * 0.78, 'sine', 0.12);
-        }
+        const bassSteps = genre === 'amapiano' ? [0, 1.5, 2.75] :
+          genre === 'hiphop' ? [0, 2] : genre === 'soul' ? [0, 1.5, 2, 3] : [0, 2];
+        bassSteps.forEach((step, index) => {
+          const note = genre === 'amapiano' && index === 1 ? chordRoot - 5 : chordRoot - 12;
+          addTone(offline, offline.destination, midiHz(note), start + step * beat, beat * (genre === 'amapiano' ? 0.52 : 0.82), 'sine', genre === 'amapiano' ? 0.25 : 0.19);
+        });
       }
       if (selected.includes('marimba')) {
         for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
@@ -388,9 +391,20 @@ $('generateBtn').addEventListener('click', async () => {
       if (selected.includes('drums')) {
         for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
           const at = start + beatIndex * beat;
-          if (beatIndex === 0 || beatIndex === 2) addDrumHit(offline, at, 'kick');
-          else addDrumHit(offline, at, 'snare');
-          addDrumHit(offline, at + beat * 0.5, 'hat');
+          if (genre === 'amapiano') {
+            if (beatIndex === 0 || beatIndex === 3) addDrumHit(offline, at, 'kick');
+            if (beatIndex === 2) addDrumHit(offline, at, 'snare');
+            addDrumHit(offline, at + beat * 0.5, 'hat');
+            addDrumHit(offline, at + beat * 0.75, 'hat');
+          } else if (genre === 'hiphop') {
+            if (beatIndex === 0) addDrumHit(offline, at, 'kick');
+            if (beatIndex === 2) addDrumHit(offline, at, 'snare');
+            addDrumHit(offline, at + beat * 0.5, 'hat');
+          } else {
+            if (beatIndex === 0 || beatIndex === 2) addDrumHit(offline, at, 'kick');
+            else addDrumHit(offline, at, 'snare');
+            addDrumHit(offline, at + beat * 0.5, 'hat');
+          }
         }
       }
     }
