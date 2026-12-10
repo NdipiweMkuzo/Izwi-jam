@@ -1,20 +1,425 @@
-const $=id=>document.getElementById(id);
-let vocalBuffer=null, backingBuffer=null, vocalUrl=null, audioEl=$('vocalAudio'), audioCtx=null, backingSource=null, micStream=null, recorder=null, chunks=[];
-const chordSets=[[0,7,9,5],[0,9,5,7],[9,5,0,7],[7,2,4,0]];
-const noteMap={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
-const midiHz=n=>440*Math.pow(2,(n-69)/12);
-const durationText=s=>{const m=Math.floor(s/60),sec=Math.floor(s%60);return m+':'+String(sec).padStart(2,'0')};
-$('bpm').addEventListener('input',()=> $('bpmOut').value=$('bpm').value);
-[['voiceLevel','voiceOut'],['backLevel','backOut']].forEach(([a,b])=>$(a).addEventListener('input',()=>{$(b).value=$(a).value+'%';if(audioEl)audioEl.volume=Number($('voiceLevel').value)/100;if(backingSource)backingSource.gainNode.gain.value=Number($('backLevel').value)/100;}));
-document.querySelectorAll('.instrument input').forEach(i=>i.addEventListener('change',()=>i.closest('.instrument').classList.toggle('selected',i.checked)));
-function setStatus(t){$('mixStatus').textContent=t}
-function stopAll(){audioEl.pause();audioEl.currentTime=0;if(backingSource){try{backingSource.source.stop()}catch(e){}backingSource=null} }
-$('audioFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;if(f.size>35*1024*1024){alert('Please choose a file smaller than 35 MB.');e.target.value='';return}try{if(vocalUrl)URL.revokeObjectURL(vocalUrl);vocalUrl=URL.createObjectURL(f);audioEl.src=vocalUrl;audioEl.hidden=false;audioEl.volume=Number($('voiceLevel').value)/100;const bytes=await f.arrayBuffer();audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();vocalBuffer=await audioCtx.decodeAudioData(bytes);$('fileInfo').hidden=false;$('fileInfo').innerHTML='<strong>'+f.name.replace(/[&<>"]/g,'')+'</strong> · '+durationText(vocalBuffer.duration);$('playBtn').disabled=false;setStatus('Vocal loaded. Choose instruments and create a backing track.')}catch(err){setStatus('This audio format could not be opened by this browser. Try WAV or MP3.');console.error(err)}});
-$('recordBtn').addEventListener('click',async()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('recordBtn').textContent='● Record vocals';$('recordStatus').textContent='Finishing recording…';return}try{micStream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];const type=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t));recorder=new MediaRecorder(micStream,type?{mimeType:type}:{});recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=async()=>{const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});const f=new File([blob],'izwi-jam-recording.'+(blob.type.includes('mp4')?'m4a':'webm'),{type:blob.type});const dt=new DataTransfer();dt.items.add(f);$('audioFile').files=dt.files;$('audioFile').dispatchEvent(new Event('change'));micStream.getTracks().forEach(t=>t.stop());$('recordStatus').textContent='Recording saved on this device.'};recorder.start();$('recordBtn').textContent='■ Stop recording';$('recordStatus').textContent='Recording… sing your song!'}catch(e){$('recordStatus').textContent='Microphone unavailable. Allow microphone access and use HTTPS.';console.error(e)}});
-function addTone(ctx,dest,freq,start,dur,wave,gain){const o=ctx.createOscillator(),g=ctx.createGain();o.type=wave;o.frequency.value=freq;g.gain.setValueAtTime(0.0001,start);g.gain.exponentialRampToValueAtTime(gain,start+.025);g.gain.setValueAtTime(gain,start+Math.max(.04,dur-.05));g.gain.exponentialRampToValueAtTime(.0001,start+dur);o.connect(g).connect(dest);o.start(start);o.stop(start+dur+.02)}
-$('generateBtn').addEventListener('click',async()=>{if(!vocalBuffer){setStatus('Upload or record your vocals first.');return}try{stopAll();audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();await audioCtx.resume();const bpm=Number($('bpm').value),beat=60/bpm,bar=beat*4,root=noteMap[$('key').value],progression=chordSets[Number($('progression').value)],bars=Math.ceil(vocalBuffer.duration/bar),len=bars*bar+1,sr=44100,offline=new OfflineAudioContext(2,Math.ceil(len*sr),sr),selected=[...document.querySelectorAll('.instrument input:checked')].map(x=>x.value);if(!selected.length){setStatus('Choose at least one instrument.');return}progression.forEach((offset,barIndex)=>{const t=barIndex*bar;if(t>=len)return;const chordRoot=48+root+offset;for(let n=0;n<4;n++){const when=t+n*beat;if(selected.includes('piano'))[0,4,7].forEach((v,j)=>addTone(offline,offline.destination,midiHz(chordRoot+v+(j===2?12:0)),when,beat*.8,'triangle',.045));if(selected.includes('guitar')&&n%2===0)[0,7,12].forEach((v,j)=>addTone(offline,offline.destination,midiHz(chordRoot+v),when+j*.018,beat*.55,'sawtooth',.018));if(selected.includes('bass')&&n%2===0)addTone(offline,offline.destination,midiHz(chordRoot-12),when,beat*.8,'sine',.09)}if(selected.includes('marimba'))[0,4,7,12].forEach((v,j)=>addTone(offline,offline.destination,midiHz(chordRoot+v),t+j*beat*.5,beat*.35,'sine',.07));if(selected.includes('drums'))for(let n=0;n<4;n++){const when=t+n*beat;const o=offline.createOscillator(),g=offline.createGain();o.type='sine';o.frequency.setValueAtTime(100,when);o.frequency.exponentialRampToValueAtTime(35,when+.12);g.gain.setValueAtTime(.2,when);g.gain.exponentialRampToValueAtTime(.001,when+.14);o.connect(g).connect(offline.destination);o.start(when);o.stop(when+.15)}});backingBuffer=await offline.startRendering();$('exportBtn').disabled=false;$('playBtn').disabled=false;setStatus('Backing track created on this device. You can play the mix or export a WAV.')}catch(e){setStatus('Could not create the backing track. Try a shorter vocal clip.');console.error(e)}});
-$('playBtn').addEventListener('click',async()=>{if(!vocalBuffer)return;stopAll();audioEl.volume=Number($('voiceLevel').value)/100;audioEl.currentTime=0;audioEl.play();if(backingBuffer){await audioCtx.resume();const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();source.buffer=backingBuffer;gain.gain.value=Number($('backLevel').value)/100;source.connect(gain).connect(audioCtx.destination);source.start();backingSource={source,gainNode:gain}}});
-$('stopBtn').addEventListener('click',()=>{stopAll();setStatus('Playback stopped.')});
-function wavBlob(buffer){const channels=buffer.numberOfChannels,frames=buffer.length,bytes=44+frames*2,ab=new ArrayBuffer(bytes),v=new DataView(ab),write=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};write(0,'RIFF');v.setUint32(4,36+frames*2,true);write(8,'WAVE');write(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,buffer.sampleRate,true);v.setUint32(28,buffer.sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);write(36,'data');v.setUint32(40,frames*2,true);const ch0=buffer.getChannelData(0),ch1=channels>1?buffer.getChannelData(1):ch0,voice=Number($('voiceLevel').value)/100,back=Number($('backLevel').value)/100;for(let i=0;i<frames;i++){const s=Math.max(-1,Math.min(1,((ch0[i]+ch1[i])*.5)*voice));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}return new Blob([ab],{type:'audio/wav'})}
-$('exportBtn').addEventListener('click',async()=>{if(!vocalBuffer||!backingBuffer)return;if(vocalBuffer.duration>180){alert('For phone stability, WAV export is limited to vocal clips up to 3 minutes.');return}try{setStatus('Preparing your WAV…');const len=Math.max(vocalBuffer.length,backingBuffer.length),off=new OfflineAudioContext(2,len,vocalBuffer.sampleRate),vg=off.createGain(),bg=off.createGain(),v=off.createBufferSource(),b=off.createBufferSource();v.buffer=vocalBuffer;b.buffer=backingBuffer;vg.gain.value=Number($('voiceLevel').value)/100;bg.gain.value=Number($('backLevel').value)/100;v.connect(vg).connect(off.destination);b.connect(bg).connect(off.destination);v.start();b.start();const mixed=await off.startRendering(),blob=wavBlob(mixed),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='izwi-jam-mix.wav';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);setStatus('Your WAV mix has been exported to your device.')}catch(e){setStatus('WAV export failed. Try a shorter recording.');console.error(e)}});
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
+const $ = id => document.getElementById(id);
+
+let vocalBuffer = null;
+let backingBuffer = null;
+let vocalUrl = null;
+let audioCtx = null;
+let backingSource = null;
+let micStream = null;
+let recorder = null;
+let chunks = [];
+
+const noteMap = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const progressions = [
+  [{ root: 0, quality: 'maj' }, { root: 7, quality: 'maj' }, { root: 9, quality: 'min' }, { root: 5, quality: 'maj' }],
+  [{ root: 0, quality: 'maj' }, { root: 9, quality: 'min' }, { root: 5, quality: 'maj' }, { root: 7, quality: 'maj' }],
+  [{ root: 9, quality: 'min' }, { root: 5, quality: 'maj' }, { root: 0, quality: 'maj' }, { root: 7, quality: 'maj' }],
+  [{ root: 7, quality: 'maj' }, { root: 2, quality: 'maj' }, { root: 4, quality: 'min' }, { root: 0, quality: 'maj' }]
+];
+const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
+const durationText = seconds => {
+  const minutes = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return minutes + ':' + String(secs).padStart(2, '0');
+};
+
+function setStatus(message) {
+  $('mixStatus').textContent = message;
+}
+
+function getAudioContext() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error('This browser does not support Web Audio.');
+  if (!audioCtx) audioCtx = new AudioContextClass();
+  return audioCtx;
+}
+
+async function unlockAudio() {
+  const ctx = getAudioContext();
+  if (ctx.state === 'suspended') await ctx.resume();
+  return ctx;
+}
+
+function stopAll() {
+  if (audioElIsReady()) {
+    $('vocalAudio').pause();
+    $('vocalAudio').currentTime = 0;
+  }
+  if (backingSource) {
+    try { backingSource.stop(); } catch (_) {}
+    backingSource = null;
+  }
+}
+
+function audioElIsReady() {
+  return Boolean($('vocalAudio'));
+}
+
+async function loadAudioFile(file) {
+  if (!file) return;
+  if (file.size > 35 * 1024 * 1024) {
+    alert('Please choose a file smaller than 35 MB.');
+    return;
+  }
+  setStatus('Loading your vocal recording…');
+  try {
+    const ctx = await unlockAudio();
+    const bytes = await file.arrayBuffer();
+    const decoded = await ctx.decodeAudioData(bytes.slice(0));
+    if (decoded.duration > 180) {
+      setStatus('For phone stability, please use a vocal recording of 3 minutes or less.');
+      return;
+    }
+    if (vocalUrl) URL.revokeObjectURL(vocalUrl);
+    vocalUrl = URL.createObjectURL(file);
+    $('vocalAudio').src = vocalUrl;
+    $('vocalAudio').hidden = false;
+    $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
+    vocalBuffer = decoded;
+    backingBuffer = null;
+    $('exportBtn').disabled = true;
+    $('playBtn').disabled = false;
+    $('fileInfo').hidden = false;
+    $('fileInfo').textContent = file.name + ' · ' + durationText(decoded.duration);
+    setStatus('Your vocals are ready. Choose instruments, preview their sounds, then create your backing track.');
+  } catch (error) {
+    console.error(error);
+    setStatus('We could not read this recording. Try WAV or MP3, or record again using this page.');
+  }
+}
+
+$('audioFile').addEventListener('change', event => {
+  loadAudioFile(event.target.files && event.target.files[0]);
+});
+
+$('bpm').addEventListener('input', () => {
+  $('bpmOut').value = $('bpm').value;
+});
+
+[['voiceLevel', 'voiceOut'], ['backLevel', 'backOut']].forEach(([sliderId, outputId]) => {
+  $(sliderId).addEventListener('input', () => {
+    const value = Number($(sliderId).value);
+    $(outputId).value = value + '%';
+    $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
+    if (backingSource) backingSource.gainNode.gain.value = Number($('backLevel').value) / 100;
+  });
+});
+
+function addTone(ctx, destination, frequency, start, duration, wave, gain, decay = true) {
+  const oscillator = ctx.createOscillator();
+  const envelope = ctx.createGain();
+  oscillator.type = wave;
+  oscillator.frequency.setValueAtTime(frequency, start);
+  envelope.gain.setValueAtTime(0.0001, start);
+  envelope.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + 0.02);
+  if (decay) {
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.04, duration));
+  } else {
+    envelope.gain.setValueAtTime(gain, start + Math.max(0.04, duration - 0.04));
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  }
+  oscillator.connect(envelope).connect(destination);
+  oscillator.start(start);
+  oscillator.stop(start + duration + 0.025);
+}
+
+async function previewInstrument(name) {
+  try {
+    const ctx = await unlockAudio();
+    const now = ctx.currentTime + 0.04;
+    const root = midiHz(60);
+    if (name === 'piano') {
+      [0, 4, 7].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.16, 0.85, 'triangle', 0.11));
+    } else if (name === 'guitar') {
+      [0, 7, 12, 7].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.13, 0.65, 'sawtooth', 0.035));
+    } else if (name === 'bass') {
+      [0, 0, 7].forEach((step, index) => addTone(ctx, ctx.destination, midiHz(40 + step), now + index * 0.25, 0.22, 'sine', 0.18));
+    } else if (name === 'marimba') {
+      [0, 4, 7, 12].forEach((step, index) => addTone(ctx, ctx.destination, root * Math.pow(2, step / 12), now + index * 0.19, 0.42, 'sine', 0.12));
+    } else if (name === 'drums') {
+      for (let beat = 0; beat < 4; beat++) {
+        const at = now + beat * 0.24;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(110, at);
+        osc.frequency.exponentialRampToValueAtTime(38, at + 0.13);
+        gain.gain.setValueAtTime(0.28, at);
+        gain.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(at);
+        osc.stop(at + 0.16);
+      }
+    }
+  } catch (error) {
+    console.error(error);
+    setStatus('Tap the instrument again to enable sound in your browser.');
+  }
+}
+
+document.querySelectorAll('.instrument input').forEach(input => {
+  input.addEventListener('change', () => {
+    const card = input.closest('.instrument');
+    card.classList.toggle('selected', input.checked);
+    if (input.checked) {
+      previewInstrument(input.value);
+      setStatus(input.value.charAt(0).toUpperCase() + input.value.slice(1) + ' preview. Select more instruments or create your backing track.');
+    }
+  });
+});
+
+$('recordBtn').addEventListener('click', async () => {
+  if (recorder && recorder.state === 'recording') {
+    recorder.stop();
+    $('recordBtn').textContent = '● Record vocals';
+    $('recordStatus').textContent = 'Saving your recording…';
+    return;
+  }
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      throw new Error('Recording is not supported in this browser.');
+    }
+    await unlockAudio();
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+    chunks = [];
+    const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
+    recorder = new MediaRecorder(micStream, mimeType ? { mimeType } : {});
+    recorder.ondataavailable = event => {
+      if (event.data && event.data.size) chunks.push(event.data);
+    };
+    recorder.onerror = event => {
+      console.error(event.error);
+      $('recordStatus').textContent = 'Recording error. Please try again.';
+    };
+    recorder.onstop = async () => {
+      const mime = recorder.mimeType || 'audio/webm';
+      const extension = mime.includes('mp4') ? 'm4a' : 'webm';
+      const recording = new File(chunks, 'izwi-jam-recording.' + extension, { type: mime });
+      if (micStream) micStream.getTracks().forEach(track => track.stop());
+      micStream = null;
+      $('recordStatus').textContent = 'Recording saved. Loading your vocals…';
+      await loadAudioFile(recording);
+      $('recordStatus').textContent = vocalBuffer ? 'Recording ready to use.' : 'Recording saved, but could not be decoded. Try again or upload a WAV file.';
+    };
+    recorder.start(250);
+    $('recordBtn').textContent = '■ Stop recording';
+    $('recordStatus').textContent = 'Recording… sing your song!';
+  } catch (error) {
+    console.error(error);
+    if (micStream) micStream.getTracks().forEach(track => track.stop());
+    micStream = null;
+    $('recordStatus').textContent = 'Microphone unavailable. Allow microphone access and open the secure HTTPS site.';
+  }
+});
+
+function addDrumHit(ctx, when, type) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  if (type === 'kick') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(120, when);
+    osc.frequency.exponentialRampToValueAtTime(42, when + 0.16);
+    gain.gain.setValueAtTime(0.32, when);
+    gain.gain.exponentialRampToValueAtTime(0.001, when + 0.19);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(when);
+    osc.stop(when + 0.2);
+  } else {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(type === 'snare' ? 190 : 800, when);
+    gain.gain.setValueAtTime(type === 'snare' ? 0.09 : 0.025, when);
+    gain.gain.exponentialRampToValueAtTime(0.001, when + 0.07);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(when);
+    osc.stop(when + 0.08);
+  }
+}
+
+$('generateBtn').addEventListener('click', async () => {
+  if (!vocalBuffer) {
+    setStatus('Record or upload your vocals first. You can tap an instrument to hear a preview at any time.');
+    return;
+  }
+  const selected = [...document.querySelectorAll('.instrument input:checked')].map(input => input.value);
+  if (!selected.length) {
+    setStatus('Choose at least one instrument before creating your backing track.');
+    return;
+  }
+  try {
+    stopAll();
+    setStatus('Creating your backing track on this device…');
+    const bpm = Number($('bpm').value);
+    const beat = 60 / bpm;
+    const barLength = beat * 4;
+    const bars = Math.ceil(vocalBuffer.duration / barLength);
+    const length = Math.ceil((bars * barLength + 0.2) * 44100);
+    const offline = new OfflineAudioContext(2, length, 44100);
+    const keyOffset = noteMap[$('key').value];
+    const progression = progressions[Number($('progression').value)] || progressions[0];
+    const chordTones = quality => quality === 'min' ? [0, 3, 7] : [0, 4, 7];
+
+    for (let barIndex = 0; barIndex < bars; barIndex++) {
+      const chord = progression[barIndex % progression.length];
+      const start = barIndex * barLength;
+      const chordRoot = 48 + keyOffset + chord.root;
+      const tones = chordTones(chord.quality);
+
+      if (selected.includes('piano')) {
+        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
+          const at = start + beatIndex * beat;
+          tones.forEach((tone, index) => {
+            addTone(offline, offline.destination, midiHz(chordRoot + tone + (index === 2 ? 12 : 0)), at, beat * 0.82, 'triangle', 0.055);
+          });
+        }
+      }
+      if (selected.includes('guitar')) {
+        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
+          const at = start + beatIndex * beat;
+          const strum = beatIndex % 2 === 0 ? [0, 1, 2] : [2, 1, 0];
+          strum.forEach((toneIndex, strumIndex) => {
+            addTone(offline, offline.destination, midiHz(chordRoot + tones[toneIndex] + 12), at + strumIndex * 0.025, beat * 0.42, 'triangle', 0.025);
+          });
+        }
+      }
+      if (selected.includes('bass')) {
+        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
+          if (beatIndex === 1 || beatIndex === 3) continue;
+          addTone(offline, offline.destination, midiHz(chordRoot - 12), start + beatIndex * beat, beat * 0.78, 'sine', 0.12);
+        }
+      }
+      if (selected.includes('marimba')) {
+        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
+          const tone = tones[beatIndex % tones.length] + 12;
+          addTone(offline, offline.destination, midiHz(chordRoot + tone), start + beatIndex * beat + beat * 0.5, beat * 0.32, 'sine', 0.075);
+        }
+      }
+      if (selected.includes('drums')) {
+        for (let beatIndex = 0; beatIndex < 4; beatIndex++) {
+          const at = start + beatIndex * beat;
+          if (beatIndex === 0 || beatIndex === 2) addDrumHit(offline, at, 'kick');
+          else addDrumHit(offline, at, 'snare');
+          addDrumHit(offline, at + beat * 0.5, 'hat');
+        }
+      }
+    }
+
+    backingBuffer = await offline.startRendering();
+    $('exportBtn').disabled = false;
+    $('playBtn').disabled = false;
+    setStatus('Backing track created! Press Play mix to hear your voice with the instruments, or Export WAV to save it.');
+  } catch (error) {
+    console.error(error);
+    setStatus('The backing track could not be created. Try a shorter recording and fewer instruments.');
+  }
+});
+
+$('playBtn').addEventListener('click', async () => {
+  if (!vocalBuffer) {
+    setStatus('Record or upload your vocals first.');
+    return;
+  }
+  try {
+    stopAll();
+    const ctx = await unlockAudio();
+    $('vocalAudio').volume = Number($('voiceLevel').value) / 100;
+    $('vocalAudio').currentTime = 0;
+    await $('vocalAudio').play();
+    if (backingBuffer) {
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = backingBuffer;
+      gain.gain.value = Number($('backLevel').value) / 100;
+      source.connect(gain).connect(ctx.destination);
+      source.start();
+      backingSource = source;
+      backingSource.onended = () => { backingSource = null; };
+    }
+    setStatus(backingBuffer ? 'Playing your vocal and backing track together.' : 'Playing your vocal recording. Create a backing track to add instruments.');
+  } catch (error) {
+    console.error(error);
+    setStatus('Playback could not start. Tap Play mix again to enable audio.');
+  }
+});
+
+$('stopBtn').addEventListener('click', () => {
+  stopAll();
+  setStatus('Playback stopped.');
+});
+
+function wavBlob(buffer) {
+  const channels = 2;
+  const frames = buffer.length;
+  const bytesPerSample = 2;
+  const dataBytes = frames * channels * bytesPerSample;
+  const arrayBuffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(arrayBuffer);
+  const writeString = (offset, value) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  writeString(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, buffer.sampleRate, true);
+  view.setUint32(28, buffer.sampleRate * channels * bytesPerSample, true);
+  view.setUint16(32, channels * bytesPerSample, true);
+  view.setUint16(34, 16, true);
+  writeString(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  const left = buffer.getChannelData(0);
+  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
+  let offset = 44;
+  for (let i = 0; i < frames; i++) {
+    const l = Math.max(-1, Math.min(1, left[i]));
+    const r = Math.max(-1, Math.min(1, right[i]));
+    view.setInt16(offset, l < 0 ? l * 32768 : l * 32767, true);
+    view.setInt16(offset + 2, r < 0 ? r * 32768 : r * 32767, true);
+    offset += 4;
+  }
+  return new Blob([arrayBuffer], { type: 'audio/wav' });
+}
+
+$('exportBtn').addEventListener('click', async () => {
+  if (!vocalBuffer || !backingBuffer) return;
+  try {
+    setStatus('Mixing your song and preparing the WAV file…');
+    const length = Math.max(vocalBuffer.length, backingBuffer.length);
+    const offline = new OfflineAudioContext(2, length, vocalBuffer.sampleRate);
+    const vocalSource = offline.createBufferSource();
+    const backingTrackSource = offline.createBufferSource();
+    const vocalGain = offline.createGain();
+    const backingGain = offline.createGain();
+    vocalSource.buffer = vocalBuffer;
+    backingTrackSource.buffer = backingBuffer;
+    vocalGain.gain.value = Number($('voiceLevel').value) / 100;
+    backingGain.gain.value = Number($('backLevel').value) / 100;
+    vocalSource.connect(vocalGain).connect(offline.destination);
+    backingTrackSource.connect(backingGain).connect(offline.destination);
+    vocalSource.start();
+    backingTrackSource.start();
+    const mixed = await offline.startRendering();
+    const blob = wavBlob(mixed);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'izwi-jam-mix.wav';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    setStatus('Your stereo WAV mix has been saved. Check your Downloads folder.');
+  } catch (error) {
+    console.error(error);
+    setStatus('WAV export failed. Try a shorter vocal recording.');
+  }
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.warn));
+}
