@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#171717">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05080d">
   <meta name="description" content="IZWI JAM — Your voice. Your sound. A free music studio for singers and songwriters.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
@@ -12,33 +12,41 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#" aria-label="IZWI JAM home"><span class="brand-mark">♫</span><span>IZWI <b>JAM</b></span></a>
-    <span class="free-tag">FREE MUSIC STUDIO</span>
+    <span class="free-tag">100% FREE · NO SUBSCRIPTION</span>
   </header>
   <main>
     <section class="hero">
-      <div class="eyebrow">MAKE YOUR VOICE HEARD</div>
-      <h1>Your voice.<br><span>Your sound.</span></h1>
-      <p>Bring your vocals. Choose your instruments. Build your own backing track.</p>
-      <div class="hero-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="eyebrow">DREAM · CREATE · SHARE</div>
+      <h1>Your voice.<br><span>Your music.</span></h1>
+      <p>Turn the song in your heart into your own sound. Record your voice, choose your instruments and create a backing track.</p>
+      <div class="hero-record">
+        <div class="hero-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <button id="recordBtn" class="record-orb" type="button" aria-label="Record vocals"><span>🎙</span></button>
+        <div class="record-caption">TAP TO RECORD</div>
+        <small id="recordStatus" class="record-status" aria-live="polite">Your voice. Your moment.</small>
+      </div>
+      <div class="hero-shortcuts">
+        <label class="shortcut upload-shortcut" for="audioFile"><span>⇧</span><b>Upload Audio</b><small>Choose a vocal file</small></label>
+        <button class="shortcut songs-shortcut" type="button" onclick="document.getElementById('vocalAudio').hidden ? document.getElementById('audioFile').click() : document.getElementById('vocalAudio').scrollIntoView({behavior:'smooth',block:'center'})"><span>♫</span><b>My Voice</b><small>Open your recording</small></button>
+      </div>
     </section>
 
     <section class="panel">
       <div class="section-head"><div><span class="step">01</span><h2>Bring your voice</h2></div><span class="hint">Upload or record</span></div>
       <label class="upload" for="audioFile"><span class="upload-icon">↑</span><span><b>Choose an audio file</b><small>MP3, WAV, M4A or OGG · up to 35 MB</small></span></label>
       <input id="audioFile" type="file" accept="audio/*" hidden>
-      <div class="record-row"><button id="recordBtn" class="button secondary" type="button">● Record vocals</button><span id="recordStatus" class="hint" aria-live="polite">Microphone ready when you are</span></div>
       <div id="fileInfo" class="file-info" hidden></div>
-      <audio id="vocalAudio" controls hidden></audio>\n      <div class="analysis-tools">
+      <audio id="vocalAudio" controls hidden></audio>
+      <div class="analysis-tools">
         <button id="analyseBtn" class="button secondary" type="button" disabled>⌁ Analyse vocal tempo</button>
         <button id="enhanceBtn" class="button secondary" type="button" disabled>✦ Clean up vocals</button>
       </div>
       <p id="analysisStatus" class="hint" aria-live="polite">Upload or record vocals to analyse the tempo and improve the vocal balance.</p>
-
     </section>
 
     <section class="panel">
-      <div class="section-head"><div><span class="step">02</span><h2>Choose your sound</h2></div><span class="hint">Pick your instruments</span></div>
-      <p class="disclaimer">Tap an instrument to hear a short sound preview. Selected instruments will be used in your backing track.</p>
+      <div class="section-head"><div><span class="step">02</span><h2>Choose your instruments</h2></div><span class="hint">Tap to preview</span></div>
+      <p class="disclaimer">Choose the sounds you want in your backing track. Tap an instrument tile to hear a preview.</p>
       <div class="instrument-grid">
         <label class="instrument selected"><input type="checkbox" value="piano" checked><span>🎹</span><b>Piano</b></label>
         <label class="instrument selected"><input type="checkbox" value="guitar" checked><span>🎸</span><b>Guitar</b></label>
@@ -48,7 +56,7 @@
         <label class="instrument"><input type="checkbox" value="custom"><span>✦</span><b>My sound</b></label>
       </div>
       <div class="instrument-builder">
-        <div class="builder-heading"><span class="builder-spark">✦</span><div><b>AI Instrument Builder</b><small>Describe a sound. IZWI JAM builds a playable sound recipe on your phone.</small></div></div>
+        <div class="builder-heading"><span class="builder-spark">✦</span><div><b>Instrument Builder</b><small>Design a custom sound on your phone. No paid AI service or upload.</small></div></div>
         <label class="builder-prompt">Describe your instrument
           <input id="instrumentPrompt" type="text" maxlength="100" placeholder="e.g. warm soulful electric piano, deep rounded log drum">
         </label>
@@ -57,7 +65,7 @@
           <label>Character<select id="instrumentCharacter"><option value="warm">Warm</option><option value="bright">Bright</option><option value="soft">Soft</option><option value="punchy">Punchy</option><option value="dark">Deep / dark</option></select></label>
         </div>
         <div class="builder-actions"><button id="buildInstrumentBtn" class="button primary" type="button">✦ Build my instrument</button><button id="previewCustomBtn" class="button secondary" type="button" disabled>▶ Preview</button><button id="saveInstrumentBtn" class="button secondary" type="button" disabled>♡ Save instrument</button></div>
-        <p id="builderStatus" class="hint" aria-live="polite">This free first version uses local sound design recipes. It does not send your prompt or audio to a server.</p>
+        <p id="builderStatus" class="hint" aria-live="polite">This first version uses local sound-design recipes. It is not a trained AI model or a library of recorded instruments.</p>
         <div id="savedInstrumentList" class="saved-instruments" aria-live="polite"></div>
       </div>
       <div class="settings-grid">
@@ -76,7 +84,7 @@
         <label class="wide">Chord progression<select id="progression"><option value="0">C – G – Am – F (bright)</option><option value="1">C – Am – F – G (pop)</option><option value="2">Am – F – C – G (emotional)</option><option value="3">G – D – Em – C (warm)</option></select></label>
       </div>
       <div class="builder-actions"><button id="previewStyleBtn" class="button secondary" type="button">▶ Preview selected style</button><button id="generateBtn" class="button primary" type="button">✦ Create my backing track</button></div>
-      <p class="disclaimer">Starter sounds are generated on your device. They are simple synthesized demo instruments, not studio recordings.</p>
+      <p class="disclaimer">These are locally synthesized starter sounds, not realistic studio instrument recordings. Use short clips first for best phone performance.</p>
     </section>
 
     <section class="panel">
@@ -84,9 +92,9 @@
       <div class="mix-row"><label for="voiceLevel">Your voice</label><input id="voiceLevel" type="range" min="0" max="100" value="90"><output id="voiceOut">90%</output></div>
       <div class="mix-row"><label for="backLevel">Backing track</label><input id="backLevel" type="range" min="0" max="100" value="65"><output id="backOut">65%</output></div>
       <div class="actions"><button id="playBtn" class="button primary" type="button" disabled>▶ Play mix</button><button id="stopBtn" class="button secondary" type="button">■ Stop</button><button id="exportBtn" class="button secondary" type="button" disabled>↓ Export WAV</button></div>
-      <p id="mixStatus" class="hint" aria-live="polite">Add a vocal file and create a backing track to begin.</p>
+      <p id="mixStatus" class="hint" aria-live="polite">Studio ready. Upload or record your voice, or preview a style to get started.</p>
     </section>
-    <footer><b>IZWI JAM</b> · Your voice. Your sound. <span>Made for the next generation of sound.</span></footer>
+    <footer><b>IZWI JAM</b> · YOUR VOICE. YOUR MUSIC.<span>Dream · Create · Share · Made for the next generation of sound.</span></footer>
   </main>
   <script src="app.js"></script>
 </body>
