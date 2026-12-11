@@ -810,7 +810,7 @@ $('generateBtn').addEventListener('click', async () => {
   } catch(error) {
     console.error(error);backingBuffer=null;
     setStatus('AI music generation failed: '+(error.message||'Please check your connection and try again.'));
-  } finally {button.disabled=false;button.textContent='✦ CREATE BACKING SKETCH';}
+  } finally {button.disabled=false;button.textContent='✦ CREATE BACKING TRACK';}
 });
 
 $('playBtn').addEventListener('click', async () => {
