@@ -110,14 +110,14 @@
       </div>
       <div id="aiProducerModal" class="ai-producer-modal" hidden role="dialog" aria-modal="true" aria-label="AI Music Producer">\n        <div class="ai-producer-modalbar"><b>✦ ACE-STEP AI MUSIC PRODUCER</b><button id="closeAiProducerBtn" type="button" aria-label="Close AI producer">✕ Close</button></div>\n        <iframe id="aiProducerFrame" title="ACE-Step hosted AI music producer" loading="lazy" allow="autoplay; microphone" referrerpolicy="strict-origin-when-cross-origin"></iframe>\n        <div class="ai-producer-modalfoot">When your track is ready, download the WAV. Close this window and use Upload Audio in IZWI JAM to edit and mix it. <a href="https://ace-music-ace-step-v1-5.hf.space/" target="_blank" rel="noopener">Open producer in a new tab ↗</a></div>\n      </div>\n      <div class="generate-actions">
         <button id="previewStyleBtn" class="preview-button" type="button">▶ Preview sound</button>
-        <button id="generateBtn" class="generate-button" type="button">✦ CREATE LOCAL BACKING SKETCH</button>
+        <button id="generateBtn" class="generate-button" type="button">✦ CREATE BACKING TRACK</button>
       </div>
       <div class="processing" id="processingPanel">
-        <div class="processing-head"><b>Creating your track</b><span>AI STUDIO</span></div>
+        <div class="processing-head"><b>Creating your track</b><span>STUDIO ENGINE</span></div>
         <div class="progress-track"><div id="generationProgress"></div></div>
         <p id="mixStatus" aria-live="polite">Your studio is ready. Add your voice and create your backing track.</p>
       </div>
-      <p class="micro-copy">This button creates a local musical sketch. For full AI song generation, use the AI Producer above.</p>
+      <p class="micro-copy">Creates a backing arrangement from recorded instrument samples. If the online composition model is available, it can add a generated musical arrangement. This is not full AI audio generation.</p>
     </section>
 
     <section class="studio-card language-card" id="language">
