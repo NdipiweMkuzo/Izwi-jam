@@ -793,10 +793,20 @@ $('generateBtn').addEventListener('click', async () => {
     const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
     if(!Offline)throw new Error('Offline audio processing is not supported by this browser.');
     const ctx=new Offline(2,Math.ceil((duration+.5)*vocalBuffer.sampleRate),vocalBuffer.sampleRate);
-    await renderAiBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected},message=>setStatus(message));
+    let usedFallback=false;
+    try {
+      await renderAiBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected},message=>setStatus(message));
+    } catch (modelError) {
+      console.warn('Magenta AI arrangement unavailable; using the built-in sampled arranger instead.',modelError);
+      usedFallback=true;
+      setStatus('The online arrangement model is unavailable. Building your backing track with recorded instrument samples…');
+      await renderSampledBacking(ctx,duration,{bpm,genre:$('genre').value,key:$('key').value,progression:Number($('progression').value),selected});
+    }
     backingBuffer=normalizeBackingBuffer(await ctx.startRendering());
     $('exportBtn').disabled=false;$('playBtn').disabled=false;
-    setStatus('AI-generated multi-instrument arrangement is ready. Play the mix or export your WAV.');
+    setStatus(usedFallback
+      ? 'Your backing track is ready using recorded instrument samples. Play the mix or export your WAV. This is not AI-generated audio.'
+      : 'Your AI-composed arrangement is ready using sampled instrument sounds. Play the mix or export your WAV.');
   } catch(error) {
     console.error(error);backingBuffer=null;
     setStatus('AI music generation failed: '+(error.message||'Please check your connection and try again.'));
